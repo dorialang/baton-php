@@ -106,6 +106,7 @@ final class ProcessorPipeline
                 trim($metadataResult->stderr) ?: 'doriac metadata failed before processor execution.',
             );
         }
+        $metadataResult->relayDiagnostics($output);
         $metadataDocument = (new MetadataReader())->schema2($metadataResult->stdout);
         $metadata = [
             'edition' => $metadataDocument->edition,
@@ -149,6 +150,7 @@ final class ProcessorPipeline
                 $graph,
                 $toolchain,
                 $network,
+                $output,
             );
             $binaryHash = $this->fileHash($binary, 'Processor Binary Is Invalid');
             $cacheKey = hash('sha256', implode("\0", [
@@ -284,6 +286,7 @@ final class ProcessorPipeline
         ResolvedDependencyGraph|ResolvedWorkspaceGraph $graph,
         ToolchainSelection $toolchain,
         NetworkPolicy $network,
+        OutputInterface $output,
     ): string {
         $directory = $storageRoot . DIRECTORY_SEPARATOR . 'build/processors/'
             . str_replace('/', DIRECTORY_SEPARATOR, $processor->manifest->package->compilerIdentity)
@@ -348,6 +351,7 @@ final class ProcessorPipeline
                 trim($result->stderr) ?: "doriac did not produce {$artifact}.",
             );
         }
+        $result->relayDiagnostics($output);
         $identity = $expected + ['binarySha256' => $this->fileHash($artifact, 'Processor Binary Is Invalid')];
         (new AtomicFileWriter())->write(
             $identityPath,

@@ -259,6 +259,44 @@ DORIA);
         );
     }
 
+    public function testCompilerWarningsReachTheUserWhenTestsCompile(): void
+    {
+        $compiler = $this->compiler();
+        $root = $this->temporaryDirectory('real compiler test warnings');
+        self::assertTrue(mkdir($root . '/src', 0o755, true));
+        self::assertTrue(mkdir($root . '/tests', 0o755, true));
+        $this->write($root, 'Baton.toml', <<<'TOML'
+manifest-version = 2
+[package]
+name = "acme/warned"
+version = "1.0.0"
+edition = "2026"
+[targets.library]
+name = "warned"
+[autoload.namespaces]
+"" = "src/"
+[autoload-dev.namespaces]
+"" = "tests/"
+TOML);
+        $this->write($root, 'src/Library.doria', "class Library {}\n");
+        // E0646, an unused closure capture, is a warning: the test still runs.
+        $this->write($root, 'tests/Feature.doria', <<<'DORIA'
+#[Test]
+function passesWithAWarning(): void
+{
+    let $value = 1;
+    let $unused = fn() with ($value) => 1;
+}
+DORIA);
+
+        $suite = $this->runBaton(['test', '--compiler', $compiler], $root);
+
+        self::assertSame(0, $suite['exitCode'], $suite['stderr']);
+        self::assertStringContainsString('PASS passesWithAWarning', $suite['stdout']);
+        self::assertStringContainsString('E0646', $suite['stderr']);
+        self::assertStringNotContainsString('E0646', $suite['stdout']);
+    }
+
     public function testMetadataDiscoveredTestsCompileOnceAndRunInFreshProcesses(): void
     {
         $compiler = $this->compiler();

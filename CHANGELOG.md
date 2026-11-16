@@ -62,6 +62,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dor
 - Schema-2 dependency declarations now separate transport from location:
   `source = "git"` uses `url`, while `source = "path"` uses `path`. The former
   `git =` spelling is rejected with migration guidance.
+- Compiler warnings reach the user when `baton test` discovers and compiles
+  tests and when a processor's metadata and binary are built. A successful
+  compilation used to discard the compiler's diagnostics there.
 
 ### Deferred
 

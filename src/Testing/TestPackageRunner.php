@@ -74,6 +74,7 @@ final class TestPackageRunner
                 trim($metadataResult->stderr) ?: 'doriac metadata failed while discovering tests.',
             );
         }
+        $metadataResult->relayDiagnostics($output);
         $metadata = (new MetadataReader())->schema3($metadataResult->stdout);
         $tests = (new TestDiscovery())->discover(
             $metadata,
@@ -136,6 +137,7 @@ final class TestPackageRunner
                 trim($compile->stderr) ?: 'doriac did not produce the package test dispatcher.',
             );
         }
+        $compile->relayDiagnostics($output);
         $artifactHash = hash_file('sha256', $artifact);
         if (!is_string($artifactHash)) {
             throw new BatonError('B0424', 'Test Dispatcher Could Not Be Compiled', 'Dispatcher could not be hashed.');
