@@ -47,7 +47,7 @@ fetch_source() {
     url=$(pin sources "$name" url)
     expected=$(pin sources "$name" sha256)
     archive=$work/${url##*/}
-    curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
+    curl --fail --location --silent --show-error --retry 5 --retry-connrefused \
         --output "$archive" "$url"
     [ "$(sha256 "$archive")" = "$expected" ] || fail "checksum mismatch for $url"
     (cd "$work" && cmake -E tar xf "$archive")
