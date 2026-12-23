@@ -46,8 +46,8 @@ final class ToolchainLocator
             ? $runtimeArguments[0]
             : 'baton';
         $this->environment = $environment ?? self::currentEnvironment();
-        $this->batonExecutable = $this->resolveBatonExecutable(
-            $batonExecutable ?? $runtimeExecutable
+        $this->batonExecutable = self::installedLauncher(
+            $this->resolveBatonExecutable($batonExecutable ?? $runtimeExecutable)
         );
         $this->identityProbe = $identityProbe ?? static function (string $path): CompilerIdentity {
             $result = (new CompilerAdapter($path))->capture(
@@ -228,6 +228,22 @@ final class ToolchainLocator
         }
 
         return $this->searchPath($path) ?? $this->absolutePath($path);
+    }
+
+    /**
+     * The public launcher runs `libexec/doria/baton.phar`, so that is the path
+     * PHP reports for an installed Baton. The toolchain is laid out around the
+     * launcher in `bin`.
+     */
+    private static function installedLauncher(string $path): string
+    {
+        if (!str_ends_with(str_replace('\\', '/', $path), '/libexec/doria/baton.phar')) {
+            return $path;
+        }
+
+        return dirname($path, 3)
+            . DIRECTORY_SEPARATOR . 'bin'
+            . DIRECTORY_SEPARATOR . (PHP_OS_FAMILY === 'Windows' ? 'baton.cmd' : 'baton');
     }
 
     private function absolutePath(string $path): string

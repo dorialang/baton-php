@@ -76,6 +76,29 @@ final class ToolchainLocatorTest extends TestCase
         self::assertSame('verified', $selection->hashStatus());
     }
 
+    public function testInstalledPharUsesItsOwnToolchainBeforeDevelopmentFallbacks(): void
+    {
+        $root = $this->temporaryDirectory('installed');
+        $compiler = $root . '/bin/' . $this->compilerName();
+        $decoy = $root . '/decoy/' . $this->compilerName();
+        $this->writeExecutable($compiler, "installed compiler\n");
+        $this->writeExecutable($decoy, "decoy\n");
+        $this->writeExecutable($root . '/libexec/doria/baton.phar', "phar\n");
+        $this->writeManifest($root, 'bin/' . $this->compilerName(), $compiler);
+
+        $selection = (new ToolchainLocator(
+            null,
+            true,
+            $root . '/libexec/doria/baton.phar',
+            ['BATON_DORIAC' => $decoy, 'PATH' => dirname($decoy)],
+            $this->host,
+            $this->identityProbe(),
+        ))->locate();
+
+        $this->assertSamePath($compiler, $selection->compilerPath);
+        self::assertSame('toolchain.json', $selection->source);
+    }
+
     public function testCompilerBesideBatonWinsBeforeDevelopmentOverrides(): void
     {
         $root = $this->temporaryDirectory('beside');

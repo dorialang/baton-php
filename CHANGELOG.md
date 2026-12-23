@@ -54,6 +54,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dor
 - `baton tree`, `baton why`, and deterministic `baton project --json` tooling inventory.
 - Private content-hashed project, processor, generated-source, and test inventory.
 
+### Fixed
+
+- An installed Baton now finds its own `toolchain.json`, so it always runs the
+  compiler it was shipped with. It used to select the first `doriac` on `PATH`.
+
 ### Changed
 
 - `baton new` now creates a schema-2 local, non-publishable binary project.
