@@ -115,17 +115,18 @@ foreach ($sources as $name => $source) {
     verifyDownloadedSource($workDirectory . '/downloads', $name, $source['sha256']);
 }
 
+$windows = str_starts_with($target, 'windows-');
 run([
     $builderPath,
     'build',
     $extensionArgument,
     '--build-cli',
+    ...($windows ? ['--with-added-patch=' . __DIR__ . '/patches/windows-utf8-paths.php'] : []),
     '--with-config-file-path=/__doria_private_runtime__',
     '--with-config-file-scan-dir=/__doria_private_runtime__',
     '--no-interaction',
 ], $workDirectory);
 
-$windows = str_starts_with($target, 'windows-');
 $builtBinary = "{$workDirectory}/buildroot/bin/php" . ($windows ? '.exe' : '');
 $runtimeBinDirectory = "{$outputDirectory}/bin";
 makeDirectory($runtimeBinDirectory);
@@ -148,6 +149,7 @@ if ($licences === []) {
     fail('The runtime builder did not produce third-party licence notices.');
 }
 verifyRuntime($runtimeBinary, $spec['php']['version'], !$windows);
+verifyRuntimeLocation($runtimeBinary, $workDirectory);
 
 $runtimeManifest = [
     'schema' => 1,
@@ -568,6 +570,34 @@ PHP;
         || $result['missingCapabilities'] !== []
     ) {
         fail('Private runtime isolation probe failed: ' . json_encode($result));
+    }
+}
+
+/** Runs the runtime from a folder that no single-byte code page can spell. */
+function verifyRuntimeLocation(string $runtime, string $workDirectory): void
+{
+    $directory = "{$workDirectory}/runtime \u{03A9} \u{65E5}";
+    $copy = "{$directory}/" . basename($runtime);
+    copyFile($runtime, $copy);
+    if (!chmod($copy, 0o755)) {
+        fail("Could not make runtime executable: {$copy}");
+    }
+    $process = proc_open(
+        [$copy, '-n', '-r', 'echo bin2hex(PHP_BINARY), " ", is_file(PHP_BINARY) ? "found" : "missing";'],
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR],
+        $pipes,
+    );
+    if (!is_resource($process)) {
+        fail("Could not start private runtime: {$copy}");
+    }
+    fclose($pipes[0]);
+    $result = explode(' ', (string) stream_get_contents($pipes[1]));
+    fclose($pipes[1]);
+    $exitCode = proc_close($process);
+    removeDirectory($directory);
+    $reported = (string) hex2bin($result[0]);
+    if ($exitCode !== 0 || ($result[1] ?? '') !== 'found' || basename(dirname($reported)) !== basename($directory)) {
+        fail("The private runtime does not know its own location in {$directory}; it reported '{$reported}'.");
     }
 }
 

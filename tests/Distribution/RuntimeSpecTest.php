@@ -135,6 +135,60 @@ final class RuntimeSpecTest extends TestCase
         self::assertSame("keep me\n", file_get_contents($sentinel));
     }
 
+    public function testWindowsRuntimeSelectsUtf8PathsOnce(): void
+    {
+        $root = $this->temporaryDirectory('runtime-manifest');
+        $build = $root . '/php-src/win32/build';
+        self::assertTrue(mkdir($build, 0o777, true));
+        $manifest = $build . '/default.manifest';
+        $original = <<<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+   <application xmlns="urn:schemas-microsoft-com:asm.v3">
+       <windowsSettings xmlns:ws2="http://schemas.microsoft.com/SMI/2016/WindowsSettings">
+           <ws2:longPathAware>true</ws2:longPathAware>
+       </windowsSettings>
+   </application>
+</assembly>
+XML;
+        self::assertNotFalse(file_put_contents($manifest, $original));
+
+        self::assertSame(0, $this->runWindowsPatch($root, 'before-php-extract')->getExitCode());
+        self::assertStringEqualsFile($manifest, $original);
+
+        foreach (['first', 'repeated'] as $_) {
+            $process = $this->runWindowsPatch($root, 'after-php-extract');
+            self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        }
+        $document = new \DOMDocument();
+        self::assertTrue($document->load($manifest));
+        $settings = $document->getElementsByTagNameNS(
+            'http://schemas.microsoft.com/SMI/2019/WindowsSettings',
+            'activeCodePage',
+        );
+        self::assertCount(1, $settings);
+        self::assertSame('UTF-8', $settings->item(0)?->textContent);
+
+        self::assertNotFalse(file_put_contents($manifest, '<assembly/>'));
+        self::assertNotSame(0, $this->runWindowsPatch($root, 'after-php-extract')->getExitCode());
+    }
+
+    private function runWindowsPatch(string $sourcePath, string $patchPoint): Process
+    {
+        $script = dirname(__DIR__, 2) . '/packaging/php-runtime/patches/windows-utf8-paths.php';
+        $process = new Process([
+            PHP_BINARY,
+            '-r',
+            'define("SOURCE_PATH", $argv[1]); function patch_point(): string { return $GLOBALS["argv"][2]; } require $argv[3];',
+            $sourcePath,
+            $patchPoint,
+            $script,
+        ]);
+        $process->run();
+
+        return $process;
+    }
+
     private static function assertPinnedUrlAndHash(string $url, string $sha256): void
     {
         self::assertStringStartsWith('https://', $url);

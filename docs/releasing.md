@@ -58,7 +58,10 @@ To ship a newer compiler or language server, change its commit in
 
 `doriac` links the LLVM pinned in `packaging/toolchain/llvm.json` statically, so
 an installed compiler needs no LLVM. The Linux components are built against GNU
-C library 2.28.
+C library 2.28. The oldest supported systems are Ubuntu 24.04 and Debian 12, and
+the installer refuses a GNU C library older than Debian 12's 2.36. When a
+release leaves standard support, change the installer's minimum, the install jobs
+in `toolchain.yml` and the website's installation page together.
 
 | Script | Purpose |
 | --- | --- |

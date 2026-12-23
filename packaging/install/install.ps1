@@ -28,6 +28,17 @@
         throw "$root already exists and is not a Doria toolchain. Move it, or set DORIA_HOME to another directory."
     }
 
+    # A virus scanner can hold new or recently run programs open for a moment,
+    # and Windows refuses to rename a directory while one of its files is open.
+    function Move-Toolchain([string]$Source, [string]$Destination) {
+        foreach ($attempt in 1..40) {
+            try { [IO.Directory]::Move($Source, $Destination); return } catch {
+                if ($attempt -eq 40) { throw }
+                Start-Sleep -Milliseconds 500
+            }
+        }
+    }
+
     # Beside the destination, so the finished toolchain moves into place at once.
     $stage = "$root.install.$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -55,12 +66,12 @@
 
         $previous = Join-Path $stage 'previous'
         if (Test-Path $root) {
-            try { Move-Item $root $previous } catch {
+            try { Move-Toolchain $root $previous } catch {
                 throw "Could not replace $root. Close any editor or terminal that is using Doria, then run this installer again."
             }
         }
-        try { Move-Item $toolchain $root } catch {
-            if (Test-Path $previous) { Move-Item $previous $root }
+        try { Move-Toolchain $toolchain $root } catch {
+            if (Test-Path $previous) { Move-Toolchain $previous $root }
             throw
         }
     } finally {

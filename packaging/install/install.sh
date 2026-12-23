@@ -56,8 +56,8 @@ detect_target() {
             major=${glibc%%.*}
             minor=${glibc#*.}
             minor=${minor%%.*}
-            if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 28 ]; }; then
-                fail "the Doria toolchain needs GNU C library 2.28 or newer; this system has $glibc."
+            if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 36 ]; }; then
+                fail "the Doria toolchain needs Ubuntu 24.04, Debian 12 or another Linux system with GNU C library 2.36 or newer; this system has $glibc."
             fi
             ;;
         *) fail "there is no Doria toolchain for $system. On Windows, use the PowerShell installer from https://dorialang.org/download" ;;
