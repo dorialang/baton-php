@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Doria\Baton;
 
+use Doria\Baton\Commands\AuditCommand;
 use Doria\Baton\Commands\BuildCommand;
 use Doria\Baton\Commands\CheckCommand;
 use Doria\Baton\Commands\DoctorCommand;
@@ -58,6 +59,7 @@ final class Application
             new FetchCommand(),
             new TreeCommand(),
             new WhyCommand(),
+            new AuditCommand(),
             new ProjectCommand(),
             new TestCommand(),
         ]);
@@ -90,13 +92,6 @@ final class Application
             new StageGatedCommand('bench', 'Run project benchmarks', $stage33(
                 'bench',
                 "Benchmark orchestration is reserved for a later stage."
-            )),
-            // The inventory is compiler metadata, which `doriac` does not offer yet.
-            new StageGatedCommand('audit', 'List the unsafe code of a project and its dependencies', $stage33(
-                'audit unsafe',
-                'The list of unsafe code comes from the compiler, and this compiler does not report it. '
-                    . 'To keep unsafe code out of a package, set `unsafe = "deny"` in the `[package]` table '
-                    . 'of its Baton.toml.'
             )),
         ];
     }

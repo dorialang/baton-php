@@ -130,12 +130,65 @@ SH;
         self::assertStringContainsString('native library `zlib`', $refused['stderr']);
     }
 
-    public function testAuditAnswersThatTheCompilerDoesNotReportUnsafeCode(): void
+    public function testACommandForALaterStageAnswersEverySpelling(): void
     {
-        $result = $this->runBaton(['audit', 'unsafe', '--any-option'], $this->temporaryDirectory('audit'));
+        $result = $this->runBaton(['publish', 'package', '--any-option'], $this->temporaryDirectory('publish'));
 
         self::assertSame(1, $result['exitCode']);
-        self::assertStringContainsString('Error[B0102]: `baton audit unsafe` Is Not Available', $result['stderr']);
+        self::assertStringContainsString('Error[B0102]: `baton publish` Is Not Available', $result['stderr']);
+    }
+
+    public function testAuditNamesTheFixWhenTheCompilerDoesNotReportUnsafeCode(): void
+    {
+        $root = $this->project();
+        $compiler = $this->fakeCompiler($root);
+        self::assertNotFalse(file_put_contents(
+            $root . '/compiler-error',
+            "Error: unsupported metadata schema version `4`\n",
+        ));
+
+        $result = $this->runBaton(['audit', 'unsafe', '--compiler', $compiler], $root);
+
+        self::assertSame(1, $result['exitCode']);
+        self::assertSame('', $result['stdout']);
+        self::assertStringContainsString('Error[B0427]: Compiler Does Not Report Unsafe Code', $result['stderr']);
+        self::assertStringContainsString($compiler, $result['stderr']);
+        self::assertStringContainsString("\n    baton doctor\n", $result['stderr']);
+        self::assertSame(
+            ['metadata', '--schema-version', '4', '--build-plan'],
+            array_slice($this->compilerArguments($root), 0, 4),
+        );
+    }
+
+    public function testAuditNeedsItsSubjectAndRefusesATargetForAWholeWorkspace(): void
+    {
+        $root = $this->temporaryDirectory('audit options');
+        foreach ([['audit'], ['audit', 'licenses']] as $command) {
+            $result = $this->runBaton($command, $root);
+            self::assertSame(1, $result['exitCode']);
+            self::assertStringContainsString('Error[B0430]', $result['stderr']);
+            self::assertStringContainsString("\n    baton audit unsafe\n", $result['stderr']);
+        }
+
+        self::assertNotFalse(file_put_contents(
+            $root . '/Baton.toml',
+            "manifest-version = 2\n[workspace]\nmembers = [\"packages/*\"]\n",
+        ));
+        self::assertTrue(mkdir($root . '/packages/app/src', 0o755, true));
+        self::assertNotFalse(file_put_contents($root . '/packages/app/Baton.toml', <<<'TOML'
+manifest-version = 2
+[package]
+name = "acme/app"
+version = "1.0.0"
+edition = "2026"
+[targets.library]
+name = "app"
+[autoload.namespaces]
+"Acme\\App\\" = "src/"
+TOML));
+        $result = $this->runBaton(['audit', 'unsafe', '--workspace', '--library'], $root);
+        self::assertSame(1, $result['exitCode']);
+        self::assertStringContainsString('Error[B0398]: Workspace Target Selection Is Invalid', $result['stderr']);
     }
 
     public function testFailedBuildRemovesStaleTargetOutputsAndReceipt(): void
@@ -292,6 +345,10 @@ $plan = json_decode((string) file_get_contents($argv[$planIndex + 1]), true);
 if (($plan['schemaVersion'] ?? null) !== 2 || ($plan['rootPackage'] ?? null) !== 'acme/blog') {
     fwrite(STDERR, "invalid build plan\n");
     exit(92);
+}
+if (is_file('compiler-error')) {
+    fwrite(STDERR, (string) file_get_contents('compiler-error'));
+    exit(1);
 }
 $configuredExit = is_file('compiler-exit') ? (int) file_get_contents('compiler-exit') : 0;
 if ($configuredExit !== 0) {

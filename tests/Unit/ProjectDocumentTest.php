@@ -120,6 +120,75 @@ TOML);
         self::assertSame($expected, array_column($planSources, 'identity'));
     }
 
+    public function testDevelopmentSourcesBelongToTheSelectedWorkspacePackages(): void
+    {
+        $root = $this->temporaryDirectory('workspace project document');
+        $this->write($root . '/Baton.toml', "manifest-version = 2\n[workspace]\nmembers = [\"packages/*\"]\n");
+        foreach ([
+            'app' => "[dependencies]\n\"acme/lib\" = { source = \"path\", path = \"../lib\" }\n",
+            'lib' => "[dev-dependencies]\n\"acme/tool\" = { source = \"path\", path = \"../tool\" }\n",
+            'tool' => '',
+        ] as $name => $dependencies) {
+            $package = "{$root}/packages/{$name}";
+            $this->write($package . '/src/Main.doria', "class Main {}\n");
+            $this->write($package . '/tests/MainTest.doria', "class MainTest {}\n");
+            $this->write($package . '/Baton.toml', <<<TOML
+manifest-version = 2
+[package]
+name = "acme/{$name}"
+version = "1.0.0"
+edition = "2026"
+[targets.library]
+name = "{$name}"
+[autoload.namespaces]
+"Acme\\\\" = "src/"
+[autoload-dev.namespaces]
+"Acme\\\\Tests\\\\" = "tests/"
+{$dependencies}
+TOML);
+        }
+        $install = $this->runBaton(['install', '--offline'], $root);
+        self::assertSame(0, $install['exitCode'], $install['stderr']);
+
+        self::assertSame([
+            'acme/app:src/Main.doria',
+            'acme/app:tests/MainTest.doria',
+            'acme/lib:src/Main.doria',
+        ], $this->projectSources($root, ['--package', 'acme/app']));
+        self::assertSame([
+            'acme/app:src/Main.doria',
+            'acme/app:tests/MainTest.doria',
+            'acme/lib:src/Main.doria',
+            'acme/lib:tests/MainTest.doria',
+            'acme/tool:src/Main.doria',
+            'acme/tool:tests/MainTest.doria',
+        ], $this->projectSources($root, ['--workspace']));
+    }
+
+    /**
+     * The sources of the inventory, which are also those of its tooling plan.
+     *
+     * @param list<string> $selection
+     * @return list<string>
+     */
+    private function projectSources(string $root, array $selection): array
+    {
+        $result = $this->runBaton(['project', '--json', '--development', '--offline', ...$selection], $root);
+        self::assertSame(0, $result['exitCode'], $result['stderr']);
+        /** @var array{packages: list<array{sources: list<array{identity: string}>}>, toolingBuildPlan: array{packages: list<array{sources: list<array{identity: string}>}>}} $document */
+        $document = json_decode($result['stdout'], true, flags: JSON_THROW_ON_ERROR);
+        $sources = [];
+        foreach (['inventory' => $document['packages'], 'plan' => $document['toolingBuildPlan']['packages']] as $kind => $packages) {
+            $sources[$kind] = [];
+            foreach ($packages as $package) {
+                $sources[$kind] = [...$sources[$kind], ...array_column($package['sources'], 'identity')];
+            }
+        }
+        self::assertSame($sources['inventory'], $sources['plan']);
+
+        return $sources['inventory'];
+    }
+
     public function testProjectDocumentUsesTheCompilerVisibleGraphAndGeneratedInventory(): void
     {
         $workspace = $this->temporaryDirectory('project document');

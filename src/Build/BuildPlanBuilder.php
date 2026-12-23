@@ -75,8 +75,9 @@ final class BuildPlanBuilder
                 $dependency->manifest,
                 $dependency->inventory,
                 $compilerIdentities,
+                // Development belongs to the packages that were asked for, never to a dependency.
                 $development
-                    && $graph instanceof ResolvedWorkspaceGraph
+                    && $aggregateWorkspace
                     && $dependency->source->kind === 'workspace',
                 $selectedEntryIdentity,
                 $nativeLibraries,

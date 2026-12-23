@@ -71,7 +71,11 @@ final class ProjectDocumentBuilder
         $lockHash = is_file($lockPath)
             ? $this->fileHash($lockPath, 'Baton Lock Is Invalid')
             : $this->hashValue(null);
-        $packages = $this->packageDocuments($visible, $development);
+        $packages = $this->packageDocuments(
+            $visible,
+            $development,
+            $selection->aggregate ? null : $rootMember->manifest->package->name,
+        );
         $generated = $this->generatedDocuments($registry, $development);
         $inventoryHash = $this->hashValue([$packages, $generated]);
         $buildPlanHash = hash('sha256', $this->json($plan));
@@ -281,9 +285,10 @@ final class ProjectDocumentBuilder
 
     /**
      * @param array<string, ResolvedPackage> $visible
+     * @param string|null $selected The selected package, or null when every workspace package is selected.
      * @return list<array<string, mixed>>
      */
-    private function packageDocuments(array $visible, bool $development): array
+    private function packageDocuments(array $visible, bool $development, ?string $selected): array
     {
         $compilerIdentities = [];
         foreach ($visible as $name => $package) {
@@ -291,7 +296,9 @@ final class ProjectDocumentBuilder
         }
         $packages = [];
         foreach ($visible as $package) {
-            $includeDevelopment = $development && $package->source->kind === 'workspace';
+            $includeDevelopment = $development && ($selected === null
+                ? $package->source->kind === 'workspace'
+                : $package->manifest->package->name === $selected);
             $dependencies = [];
             foreach ($package->manifest->declaredDependencies($includeDevelopment, false) as $dependency) {
                 if (!isset($visible[$dependency->package])) {

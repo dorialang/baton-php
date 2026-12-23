@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dor
   pkg-config, on the system, in the package, or as a macOS framework, including
   those of dependencies. Build receipts record what was found.
 - `unsafe = "deny"` in `[package]`, which refuses unsafe code in that package.
+- `baton audit unsafe`, which lists the unsafe code of a project and its
+  dependencies: package, file, line, kind, and name.
 - `windows-subsystem` on binary targets, which chooses a console or window
   program on Windows.
 - `baton doctor` reports the installed `pkg-config`.
@@ -69,6 +71,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dor
 
 - An installed Baton now finds its own `toolchain.json`, so it always runs the
   compiler it was shipped with. It used to select the first `doriac` on `PATH`.
+- `baton test --package` works when another workspace member that the package
+  depends on has development dependencies of its own; it used to stop with
+  `E0676`. Its build plan, and the inventory of
+  `baton project --development --package`, no longer contain the development
+  sources of members that are only dependencies.
 
 ### Changed
 

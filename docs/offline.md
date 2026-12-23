@@ -1,7 +1,7 @@
 # Offline Operation
 
 Pass `--offline` to `install`, `add`, `remove`, `update`, `fetch`, `check`,
-`build`, `run`, `test`, or `project` to prohibit every network-capable Git operation.
+`build`, `run`, `test`, `audit unsafe`, or `project` to prohibit every network-capable Git operation.
 
 Offline operation may use:
 

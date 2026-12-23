@@ -169,6 +169,49 @@ and C declaration in the package's own files. The package can still call the
 safe functions of a dependency that uses C, because every package keeps its own
 setting. The default is `unsafe = "allow"`.
 
+### List Unsafe Code
+
+Before you ship a program, or when you add a dependency, see how much of it the
+compiler cannot check for you:
+
+```console
+$ baton audit unsafe
+acme/reports
+  src/export.doria:18  unsafe context
+
+acme/zlib
+  src/Zlib.doria:9   C declaration    crc32
+  src/Zlib.doria:14  unsafe function  checksumOf
+  src/Zlib.doria:27  unsafe context
+
+4 unsafe parts. Checked 12 sources in 2 packages.
+```
+
+Each line gives the file inside the package, the line, the kind of unsafe code,
+and the name when the code declares one:
+
+| Kind | What it is |
+| --- | --- |
+| `unsafe context` | `unsafe { ... }` or `unsafe(...)` |
+| `unsafe function` | A function that must be called from an unsafe context |
+| `C declaration` | One function of an `extern "C"` block |
+| `C struct or union` | A type with the memory layout that C uses |
+| `function C can call` | An `extern "C"` function written in Doria |
+
+The list covers every target of the project, its development and generated
+sources, all its dependencies, and the [processors](processors.md) that run
+during a build. `--binary <name>` or `--library` limits it to one target. In a
+workspace, `--package <name>` selects a member and `--workspace` covers all of
+them.
+
+A dependency's own tests and programs are never part of your project. When a
+package has such sources, the list ends with their number under `Not checked`.
+To see their unsafe code, run `baton audit unsafe` in that package.
+
+The compiler reads the whole project, so the project must pass `baton check`.
+The C libraries do not have to be installed. Finding unsafe code is a normal
+result, and the command then exits with status 0.
+
 ## Workspace
 
 `[workspace]` declares a required `members` array. A manifest without

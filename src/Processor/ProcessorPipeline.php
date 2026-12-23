@@ -18,7 +18,6 @@ use Doria\Baton\Manifest\ProcessorDeclaration;
 use Doria\Baton\Manifest\Schema2Manifest;
 use Doria\Baton\Manifest\SelectedPackageTarget;
 use Doria\Baton\Inventory\ManagedInventoryStore;
-use Doria\Baton\Native\NativeLibraryResolver;
 use Doria\Baton\Process\BoundedProcessRunner;
 use Doria\Baton\Source\GeneratedSourceInput;
 use Doria\Baton\Source\SourceInventory;
@@ -320,31 +319,7 @@ final class ProcessorPipeline
         if (!is_dir($directory) && !@mkdir($directory, 0o755, true) && !is_dir($directory)) {
             throw $this->error('B0411', 'Processor Binary Could Not Be Built', $directory);
         }
-        $target = $processor->manifest->targets->binary($declaration->binary);
-        if ($target === null) {
-            throw $this->error('B0408', 'Processor Binary Target Is Missing', $declaration->binary);
-        }
-        $selected = new SelectedPackageTarget($target);
-        $processorGraph = new ResolvedDependencyGraph(
-            $processor->source->root,
-            $processor->manifest,
-            $processor->manifestFingerprint,
-            $this->processorClosure($processor, $graph),
-        );
-        $plan = (new BuildPlanBuilder())->build(
-            $processor->source->root,
-            $processor->manifest,
-            $selected,
-            $processor->inventoryFor($selected),
-            'fast',
-            $processorGraph,
-            false,
-            nativeLibraries: (new NativeLibraryResolver())->resolveGraph(
-                $processor->source->root,
-                $processor->manifest,
-                $processorGraph,
-            ),
-        );
+        $plan = (new ProcessorProgram($processor, $declaration->binary, $graph))->buildPlan();
         $written = (new BuildPlanWriter())->write($plan, $directory . DIRECTORY_SEPARATOR . 'build-plan.json');
         $result = (new CompilerAdapter($toolchain->compilerPath))->capture(
             ['compile', '--build-plan', $written->path, '--out', $artifact],
@@ -366,28 +341,6 @@ final class ProcessorPipeline
         );
 
         return $artifact;
-    }
-
-    /** @return array<string, ResolvedPackage> */
-    private function processorClosure(
-        ResolvedPackage $processor,
-        ResolvedDependencyGraph|ResolvedWorkspaceGraph $graph,
-    ): array {
-        $result = [];
-        $visit = function (Schema2Manifest $manifest) use (&$visit, &$result, $graph): void {
-            foreach ($manifest->dependencies as $dependency) {
-                $resolved = $graph->packages[$dependency->package] ?? null;
-                if ($resolved === null || isset($result[$dependency->package])) {
-                    continue;
-                }
-                $result[$dependency->package] = $resolved;
-                $visit($resolved->manifest);
-            }
-        };
-        $visit($processor->manifest);
-        ksort($result, SORT_STRING);
-
-        return $result;
     }
 
     private function cachedResponse(string $cache, string $request): ?string

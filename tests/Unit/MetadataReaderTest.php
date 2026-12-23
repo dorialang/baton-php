@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Doria\Baton\Tests\Unit;
 
 use Doria\Baton\Compiler\MetadataReader;
+use Doria\Baton\Compiler\MetadataUnsafeForm;
+use Doria\Baton\Compiler\UnsafeFormKind;
 use Doria\Baton\Diagnostics\BatonError;
 use Doria\Baton\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class MetadataReaderTest extends TestCase
 {
@@ -95,6 +98,111 @@ final class MetadataReaderTest extends TestCase
             'invalid callable reference',
         );
         $this->assertInvalid3($this->withDuplicateTest($this->document3()), 'duplicate test identity');
+    }
+
+    public function testReadsSchemaFourAsSchemaThreeWithUnsafeCode(): void
+    {
+        $forms = array_map(
+            static fn (UnsafeFormKind $kind): array => self::unsafeForm($kind),
+            UnsafeFormKind::cases(),
+        );
+        $document = (new MetadataReader())->schema4($this->json4($forms));
+
+        self::assertEquals((new MetadataReader())->schema3($this->json3()), $document->schema3);
+        self::assertSame(UnsafeFormKind::cases(), array_map(
+            static fn (MetadataUnsafeForm $form): UnsafeFormKind => $form->kind,
+            $document->unsafeForms,
+        ));
+        self::assertNull($document->unsafeForms[0]->name);
+        self::assertSame('run', $document->unsafeForms[1]->name);
+        self::assertSame(4, $document->unsafeForms[1]->location->byteStart);
+        self::assertSame(100, $document->sourceLength('acme/app:src/run.doria'));
+        self::assertNull($document->sourceLength('acme/app:src/other.doria'));
+        self::assertSame([], (new MetadataReader())->schema4($this->json4([]))->unsafeForms);
+    }
+
+    /** @param list<array<string, mixed>> $forms */
+    #[DataProvider('invalidUnsafeForms')]
+    public function testSchemaFourRejectsInvalidUnsafeCode(array $forms, string $detail): void
+    {
+        try {
+            (new MetadataReader())->schema4($this->json4($forms));
+            self::fail('Invalid schema-4 metadata must be rejected.');
+        } catch (BatonError $error) {
+            self::assertSame('B0420', $error->diagnosticCode);
+            self::assertStringContainsString($detail, $error->body);
+        }
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, string}> */
+    public static function invalidUnsafeForms(): iterable
+    {
+        $context = self::unsafeForm(UnsafeFormKind::UnsafeContext);
+        $function = self::unsafeForm(UnsafeFormKind::UnsafeFunction);
+        $location = self::unsafeLocation();
+        yield 'unknown kind' => [[['kind' => 'externBlock'] + $context], 'unsafe-code kind is unknown'];
+        yield 'context with a name' => [[['name' => 'run'] + $context], 'does not fit the kind `unsafeContext`'];
+        yield 'function without a name' => [[['name' => null] + $function], 'does not fit the kind `unsafeFunction`'];
+        yield 'function with an empty name' => [[['name' => ''] + $function], 'does not fit the kind'];
+        yield 'unknown field' => [[$context + ['line' => 3]], 'missing or unknown fields'];
+        yield 'unknown package' => [[['package' => 'acme/other'] + $context], 'unknown package `acme/other`'];
+        yield 'unknown source' => [[['source' => 'acme/app:src/no.doria'] + $context], 'unknown source'];
+        yield 'location past the end' => [
+            [['location' => ['byteEnd' => 101] + $location] + $context],
+            'location does not match its source',
+        ];
+        yield 'location in another source' => [
+            [['location' => ['source' => 'acme/app:src/no.doria'] + $location] + $context],
+            'location does not match its source',
+        ];
+        yield 'duplicate' => [[$context, $context], 'lists the same unsafe code twice'];
+    }
+
+    public function testEachSchemaAcceptsOnlyItsOwnDocument(): void
+    {
+        foreach ([$this->json3(), str_replace('"schemaVersion":4', '"schemaVersion":3', $this->json4([]))] as $json) {
+            try {
+                (new MetadataReader())->schema4($json);
+                self::fail('Schema 4 must reject another document.');
+            } catch (BatonError $error) {
+                self::assertSame('B0420', $error->diagnosticCode);
+            }
+        }
+        /** @var array<string, mixed> $document */
+        $document = json_decode($this->json4([]), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertInvalid3($document, 'missing or unknown fields');
+    }
+
+    /** @param list<array<string, mixed>> $forms */
+    private function json4(array $forms): string
+    {
+        return json_encode(
+            ['schemaVersion' => 4, 'unsafeForms' => $forms] + $this->document3(),
+            JSON_THROW_ON_ERROR,
+        ) . "\n";
+    }
+
+    /** @return array<string, mixed> */
+    private static function unsafeForm(UnsafeFormKind $kind): array
+    {
+        return [
+            'kind' => $kind->value,
+            'name' => $kind->hasName() ? 'run' : null,
+            'package' => 'acme/app',
+            'source' => 'acme/app:src/run.doria',
+            'location' => self::unsafeLocation(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function unsafeLocation(): array
+    {
+        return [
+            'source' => 'acme/app:src/run.doria',
+            'displayPath' => 'src/run.doria',
+            'byteStart' => 4,
+            'byteEnd' => 10,
+        ];
     }
 
     /** @param array<string, mixed> $document */

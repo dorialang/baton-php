@@ -71,9 +71,10 @@ runtime.
 | `baton test [--filter <text>]` | Discover low-level and behavioral tests from compiler metadata and run each in a fresh process |
 | `baton tree [--development]` | Show the exact locked dependency tree |
 | `baton why <package> [--development]` | Explain every locked path to a package |
+| `baton audit unsafe` | List the unsafe code of the project and its dependencies with its file and line |
 | `baton project --json [--development] --offline` | Emit the local project inventory used by tooling |
-| `--binary <name>` | Select a declared binary for `check`, `build`, or `run` |
-| `--library` | Select the declared library for `check` or source-only `build` |
+| `--binary <name>` | Select a declared binary for `check`, `build`, `run`, or `audit unsafe` |
+| `--library` | Select the declared library for `check`, `audit unsafe`, or source-only `build` |
 | `baton doctor` | Report and verify the installed toolchain |
 | `baton version` | Print Baton and compiler versions |
 

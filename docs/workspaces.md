@@ -33,8 +33,12 @@ permanent language restriction.
 ## Selection
 
 Use `--package <manifest-name>` for one member and `--workspace` for aggregate
-commands such as `check`, `test`, `tree`, and `project`. From a member directory,
+commands such as `check`, `test`, `tree`, `audit unsafe`, and `project`. From a member directory,
 that member is selected automatically. `run` and `build` remain package-specific.
+
+Development sources and development dependencies belong to the members you
+select. With `--package`, a member that is only a dependency of the selected one
+contributes its main sources, as any other dependency does.
 
 Workspace artifacts use:
 

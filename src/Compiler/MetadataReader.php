@@ -47,13 +47,35 @@ final class MetadataReader
 
     public function schema3(string $json): MetadataDocumentV3
     {
+        return $this->schema3Document($this->decode($json), 3);
+    }
+
+    /** Schema 4 is schema 3 with one more field, so both read the shared fields the same way. */
+    public function schema4(string $json): MetadataDocumentV4
+    {
         $document = $this->decode($json);
+        $schema3 = $this->schema3Document($document, 4, ['unsafeForms']);
+        $packages = $this->packageFacts($document['packages'] ?? null);
+        $sources = $this->sourceFacts($document['sources'] ?? null, $packages);
+
+        return new MetadataDocumentV4(
+            $schema3,
+            $this->unsafeForms($document['unsafeForms'] ?? null, $packages, $sources),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $document
+     * @param list<string> $laterFields The fields that the document's schema adds to schema 3.
+     */
+    private function schema3Document(array $document, int $schemaVersion, array $laterFields = []): MetadataDocumentV3
+    {
         $this->keys($document, [
             'schemaVersion', 'edition', 'compilerRevision', 'graphFingerprint',
             'selectedTarget', 'packages', 'sources', 'attributeClasses', 'applications', 'callables',
-            'testSuites', 'tests',
+            'testSuites', 'tests', ...$laterFields,
         ]);
-        if (($document['schemaVersion'] ?? null) !== 3
+        if (($document['schemaVersion'] ?? null) !== $schemaVersion
             || !is_string($document['edition'] ?? null)
             || !is_string($document['compilerRevision'] ?? null)
             || !is_string($document['graphFingerprint'] ?? null)
@@ -529,6 +551,44 @@ final class MetadataReader
         }
 
         return $applications;
+    }
+
+    /**
+     * @param array<string, true> $packages
+     * @param array<string, array{package: string, byteLength: int}> $sources
+     * @return list<MetadataUnsafeForm>
+     */
+    private function unsafeForms(mixed $value, array $packages, array $sources): array
+    {
+        $forms = [];
+        $seen = [];
+        foreach ($this->objects($value) as $form) {
+            $this->keys($form, ['kind', 'name', 'package', 'source', 'location']);
+            $kind = is_string($form['kind'] ?? null) ? UnsafeFormKind::tryFrom($form['kind']) : null;
+            if ($kind === null) {
+                throw $this->invalid('Metadata unsafe-code kind is unknown.');
+            }
+            $name = $form['name'] ?? null;
+            if ($kind->hasName() ? !is_string($name) || $name === '' : $name !== null) {
+                throw $this->invalid("Metadata unsafe-code name does not fit the kind `{$kind->value}`.");
+            }
+            $package = $form['package'] ?? null;
+            $source = $form['source'] ?? null;
+            if (!is_string($package) || !is_string($source)) {
+                throw $this->invalid('Metadata unsafe-code package or source is invalid.');
+            }
+            $this->knownPackageAndSource($package, $source, $packages, $sources);
+            $location = $this->location($form['location'] ?? null);
+            $this->locationMatches($location, $source, $sources);
+            $identity = "{$source}\0{$location->byteStart}\0{$kind->value}";
+            if (isset($seen[$identity])) {
+                throw $this->invalid('Metadata lists the same unsafe code twice.');
+            }
+            $seen[$identity] = true;
+            $forms[] = new MetadataUnsafeForm($kind, is_string($name) ? $name : null, $package, $source, $location);
+        }
+
+        return $forms;
     }
 
     private function strictValue(mixed $value): void
