@@ -22,7 +22,7 @@ abstract class BatonCommand extends Command
         try {
             return $this->handle($input, $output);
         } catch (BatonError $error) {
-            $this->errorOutput($output)->writeln($error->render());
+            $this->errorOutput($output)->writeln($error->render(), OutputInterface::OUTPUT_RAW);
 
             return Command::FAILURE;
         }

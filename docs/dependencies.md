@@ -57,5 +57,26 @@ the same resolver and lock rules but activates only for the selected package's
 tests and explicit development tooling. `[processors]` uses the same source
 model while remaining outside ordinary Doria source visibility.
 
+## Native Libraries
+
+A dependency brings its own native libraries. When `acme/zlib` declares
+`[native-libraries.zlib]`, an application that depends on `acme/zlib` links zlib
+without declaring anything itself:
+
+```toml
+[dependencies]
+"acme/zlib" = { source = "path", path = "../zlib" }
+```
+
+Each library belongs to the package that declares it. Search paths and runtime
+files resolve inside that package, and errors and the build receipt name it. A
+library found with `pkg-config` or `system` must be installed on the machine
+that builds the application.
+
+The content fingerprint of a live path dependency covers the native library
+files it ships, so replacing one of them changes the fingerprint in the receipt.
+
+See [Project manifest](project-manifest.md#native-libraries) for the declaration.
+
 See [Lockfile](lockfile.md), [Dependency cache](dependency-cache.md), and
 [Offline operation](offline.md).

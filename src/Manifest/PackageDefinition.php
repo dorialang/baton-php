@@ -12,6 +12,7 @@ final readonly class PackageDefinition
         public string $version,
         public string $edition,
         public bool $publishable,
+        public UnsafePolicy $unsafePolicy = UnsafePolicy::Allow,
     ) {
     }
 }

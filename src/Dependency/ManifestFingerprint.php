@@ -7,9 +7,19 @@ namespace Doria\Baton\Dependency;
 use Doria\Baton\Manifest\DependencyDeclaration;
 use Doria\Baton\Manifest\GitDependencySource;
 use Doria\Baton\Manifest\NamespaceMapping;
+use Doria\Baton\Manifest\NativeLibrary;
+use Doria\Baton\Manifest\NativeLibrarySource;
 use Doria\Baton\Manifest\PathDependencySource;
 use Doria\Baton\Manifest\Schema2Manifest;
+use Doria\Baton\Manifest\UnsafePolicy;
+use Doria\Baton\Manifest\WindowsSubsystem;
 
+/**
+ * The meaning of a manifest, without its comments and layout.
+ *
+ * A setting left at its default adds nothing, so a manifest that does not use
+ * the setting keeps the fingerprint its lock already records.
+ */
 final class ManifestFingerprint
 {
     public function calculate(Schema2Manifest $manifest): string
@@ -19,6 +29,9 @@ final class ManifestFingerprint
                 'kind' => $target->kind(),
                 'name' => $target->name(),
                 'entry' => $target->entry(),
+                ...($target->windowsSubsystem() === WindowsSubsystem::Gui
+                    ? ['windowsSubsystem' => WindowsSubsystem::Gui->value]
+                    : []),
             ],
             $manifest->targets->all(),
         );
@@ -60,6 +73,9 @@ final class ManifestFingerprint
                 'version' => $manifest->package->version,
                 'edition' => $manifest->package->edition,
                 'publishable' => $manifest->package->publishable,
+                ...($manifest->package->unsafePolicy === UnsafePolicy::Deny
+                    ? ['unsafe' => UnsafePolicy::Deny->value]
+                    : []),
             ],
             'targets' => $targets,
             'autoload' => $mappings,
@@ -81,11 +97,35 @@ final class ManifestFingerprint
             ),
             'workspace' => $manifest->workspace === null ? null : ['members' => $manifest->workspace->members],
         ];
+        if ($manifest->nativeLibraries !== []) {
+            $document['nativeLibraries'] = array_map(
+                $this->nativeLibrary(...),
+                array_values($manifest->nativeLibraries),
+            );
+        }
 
         return hash('sha256', json_encode(
             $document,
             JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
         ));
+    }
+
+    /** @return array<string, mixed> */
+    private function nativeLibrary(NativeLibrary $library): array
+    {
+        return [
+            'name' => $library->name,
+            'link' => $library->link->value,
+            'systems' => array_map(
+                static fn (NativeLibrarySource $source): array => [
+                    'form' => $source->form->value,
+                    'name' => $source->name,
+                    'searchPaths' => $source->searchPaths,
+                    'runtimeFiles' => $source->runtimeFiles,
+                ],
+                $library->sources,
+            ),
+        ];
     }
 
     /** @return array<string, mixed> */

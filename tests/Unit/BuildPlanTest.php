@@ -8,19 +8,27 @@ use Doria\Baton\Build\BuildPlanBuilder;
 use Doria\Baton\Build\BuildPlanWriter;
 use Doria\Baton\Manifest\AutoloadConfiguration;
 use Doria\Baton\Manifest\BinaryTarget;
+use Doria\Baton\Manifest\LibraryTarget;
+use Doria\Baton\Manifest\LinkMode;
 use Doria\Baton\Manifest\NamespaceMapping;
 use Doria\Baton\Manifest\PackageDefinition;
+use Doria\Baton\Manifest\PackageTarget;
 use Doria\Baton\Manifest\Schema2Manifest;
 use Doria\Baton\Manifest\SelectedPackageTarget;
 use Doria\Baton\Manifest\SourcePatternSet;
 use Doria\Baton\Manifest\TargetCollection;
+use Doria\Baton\Manifest\UnsafePolicy;
+use Doria\Baton\Manifest\WindowsSubsystem;
+use Doria\Baton\Native\LinkInput;
+use Doria\Baton\Native\LinkInputKind;
+use Doria\Baton\Native\ResolvedNativeLibrary;
 use Doria\Baton\Source\DiscoveredSource;
 use Doria\Baton\Source\SourceInventory;
 use Doria\Baton\Tests\TestCase;
 
 final class BuildPlanTest extends TestCase
 {
-    public function testCompilerSchemaOnePlanIsStableCompleteAndPortable(): void
+    public function testPlanIsStableCompleteAndPortable(): void
     {
         $root = $this->temporaryDirectory('build plan');
         $mapping = new NamespaceMapping(
@@ -62,7 +70,10 @@ final class BuildPlanTest extends TestCase
         self::assertIsArray($document['packages']);
         self::assertIsArray($document['packages'][0]);
         self::assertIsArray($document['packages'][0]['sources']);
-        self::assertSame(1, $document['schemaVersion']);
+        self::assertSame(2, $document['schemaVersion']);
+        self::assertSame('console', $document['selectedTarget']['windowsSubsystem']);
+        self::assertSame('allow', $document['packages'][0]['unsafePolicy']);
+        self::assertArrayNotHasKey('nativeLibraries', $document['packages'][0]);
         self::assertSame('acme/blog:src/web.doria', $document['selectedTarget']['entrySource']);
         self::assertSame(['main'], $document['selectedTarget']['activeScopes']);
         self::assertSame('release', $document['compiler']['nativeProfile']);
@@ -114,5 +125,53 @@ final class BuildPlanTest extends TestCase
         self::assertSame('local/hello:build/generated/routes.doria', $document['packages'][0]['sources'][0]['identity']);
         self::assertSame('main', $document['packages'][0]['sources'][0]['generatedFor']);
         self::assertSame(['target', 'nativeProfile', 'targetTriple'], array_keys($document['compiler']));
+    }
+
+    public function testPlanCarriesThePolicySubsystemAndLinkFactsOfTheSelectedTarget(): void
+    {
+        $manifest = new Schema2Manifest(
+            new PackageDefinition('acme/app', 'acme/app', '1.0.0', '2026', true, UnsafePolicy::Deny),
+            new TargetCollection(
+                new LibraryTarget('app'),
+                [new BinaryTarget('app', 'src/main.doria', WindowsSubsystem::Gui)],
+            ),
+            new AutoloadConfiguration([], []),
+        );
+        $plan = static fn (PackageTarget $target): array => (new BuildPlanBuilder())->build(
+            '/project',
+            $manifest,
+            new SelectedPackageTarget($target),
+            new SourceInventory([]),
+            'fast',
+            nativeLibraries: ['acme/app' => [new ResolvedNativeLibrary(
+                'zlib',
+                LinkMode::Static,
+                [
+                    new LinkInput(LinkInputKind::SearchPath, 'native/lib'),
+                    new LinkInput(LinkInputKind::Library, 'z'),
+                ],
+                ['native/bin/zlib1.dll'],
+            )]],
+        )->document;
+
+        $document = $plan($manifest->targets->binaries[0]);
+        self::assertIsArray($document['selectedTarget']);
+        self::assertSame('gui', $document['selectedTarget']['windowsSubsystem']);
+        self::assertIsArray($document['packages']);
+        self::assertIsArray($document['packages'][0]);
+        self::assertSame('deny', $document['packages'][0]['unsafePolicy']);
+        self::assertSame([[
+            'name' => 'zlib',
+            'link' => 'static',
+            'inputs' => [
+                ['kind' => 'searchPath', 'path' => 'native/lib'],
+                ['kind' => 'library', 'name' => 'z'],
+            ],
+            'runtimeFiles' => ['native/bin/zlib1.dll'],
+        ]], $document['packages'][0]['nativeLibraries']);
+
+        $library = $plan(new LibraryTarget('app'));
+        self::assertIsArray($library['selectedTarget']);
+        self::assertArrayNotHasKey('windowsSubsystem', $library['selectedTarget']);
     }
 }

@@ -10,11 +10,18 @@ use Doria\Baton\Dependency\ResolvedPackage;
 use Doria\Baton\Manifest\NamespaceMapping;
 use Doria\Baton\Manifest\Schema2Manifest;
 use Doria\Baton\Manifest\SelectedPackageTarget;
+use Doria\Baton\Native\ResolvedNativeLibrary;
 use Doria\Baton\Source\DiscoveredSource;
 use Doria\Baton\Source\SourceInventory;
 
 final class BuildPlanBuilder
 {
+    public const SCHEMA_VERSION = 2;
+
+    /**
+     * @param array<string, non-empty-list<ResolvedNativeLibrary>> $nativeLibraries Keyed by compiler
+     *     package identity. A plan that produces no program needs none.
+     */
     public function build(
         string $canonicalProjectRoot,
         Schema2Manifest $manifest,
@@ -24,6 +31,7 @@ final class BuildPlanBuilder
         ResolvedDependencyGraph|ResolvedWorkspaceGraph|null $graph = null,
         bool $development = false,
         bool $aggregateWorkspace = false,
+        array $nativeLibraries = [],
     ): BuildPlan {
         $identity = $manifest->package->compilerIdentity;
 
@@ -44,13 +52,14 @@ final class BuildPlanBuilder
         foreach ($graph === null ? [] : $graph->packages as $packageName => $package) {
             $compilerIdentities[$packageName] = $package->manifest->package->compilerIdentity;
         }
-        $packages = [$this->package(
+        $packages = [$identity => $this->package(
             $canonicalProjectRoot,
             $manifest,
             $inventory,
             $compilerIdentities,
             $development,
             $selectedEntryIdentity,
+            $nativeLibraries,
         )];
         foreach ((new ActivePackageResolver())->resolve(
             $manifest,
@@ -61,7 +70,7 @@ final class BuildPlanBuilder
             if ($dependency->manifest->package->name === $manifest->package->name) {
                 continue;
             }
-            $packages[] = $this->package(
+            $packages[$dependency->manifest->package->compilerIdentity] = $this->package(
                 $dependency->source->root,
                 $dependency->manifest,
                 $dependency->inventory,
@@ -70,16 +79,13 @@ final class BuildPlanBuilder
                     && $graph instanceof ResolvedWorkspaceGraph
                     && $dependency->source->kind === 'workspace',
                 $selectedEntryIdentity,
+                $nativeLibraries,
             );
         }
-        /** @var list<array{identity: string, root: string, namespaceMappings: list<array<string, mixed>>, sources: list<array<string, mixed>>, dependencies: list<array<string, string>>}> $packages */
-        usort(
-            $packages,
-            static fn (array $left, array $right): int => strcmp($left['identity'], $right['identity']),
-        );
+        ksort($packages, SORT_STRING);
 
         return new BuildPlan([
-            'schemaVersion' => 1,
+            'schemaVersion' => self::SCHEMA_VERSION,
             'edition' => $manifest->package->edition,
             'rootPackage' => $identity,
             'selectedTarget' => [
@@ -88,8 +94,11 @@ final class BuildPlanBuilder
                 'kind' => $selected->kind(),
                 'entrySource' => $selectedEntryIdentity,
                 'activeScopes' => $activeScopes,
+                ...($selected->windowsSubsystem() === null
+                    ? []
+                    : ['windowsSubsystem' => $selected->windowsSubsystem()->value]),
             ],
-            'packages' => $packages,
+            'packages' => array_values($packages),
             'compiler' => [
                 'target' => 'native',
                 'nativeProfile' => $nativeProfile,
@@ -100,7 +109,8 @@ final class BuildPlanBuilder
 
     /**
      * @param array<string, string> $compilerIdentities
-     * @return array{identity: string, root: string, namespaceMappings: list<array<string, mixed>>, sources: list<array<string, mixed>>, dependencies: list<array<string, string>>}
+     * @param array<string, non-empty-list<ResolvedNativeLibrary>> $nativeLibraries
+     * @return array<string, mixed>
      */
     private function package(
         string $root,
@@ -109,6 +119,7 @@ final class BuildPlanBuilder
         array $compilerIdentities,
         bool $includeDevelopment,
         ?string $selectedEntryIdentity,
+        array $nativeLibraries,
     ): array {
         /** @var list<array{prefix: string, path: string, scope: string, generatedFor: string|null}> $mappings */
         $mappings = array_map(
@@ -192,6 +203,11 @@ final class BuildPlanBuilder
             'namespaceMappings' => $mappings,
             'sources' => $sources,
             'dependencies' => $dependencies,
+            'unsafePolicy' => $manifest->package->unsafePolicy->value,
+            ...(isset($nativeLibraries[$identity]) ? ['nativeLibraries' => array_map(
+                static fn (ResolvedNativeLibrary $library): array => $library->document(),
+                $nativeLibraries[$identity],
+            )] : []),
         ];
     }
 

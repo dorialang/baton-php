@@ -25,6 +25,11 @@ final readonly class SelectedPackageTarget
         return $this->target->entry();
     }
 
+    public function windowsSubsystem(): ?WindowsSubsystem
+    {
+        return $this->target->windowsSubsystem();
+    }
+
     public function isBinary(): bool
     {
         return $this->target instanceof BinaryTarget;

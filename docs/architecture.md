@@ -38,7 +38,7 @@ CLI command
     ├── ManifestLoader ── TOML parse + typed schema validation
     ├── TargetSelector ── resolves one package target
     ├── SourceDiscovery ── creates one deterministic inventory
-    ├── BuildPlanBuilder ── emits compiler build-plan schema 1
+    ├── BuildPlanBuilder ── emits compiler build-plan schema 2
     ├── BuildLayout ── owns contained target-scoped paths
     │
     ├── ToolchainLocator ── selects and verifies doriac
@@ -63,6 +63,7 @@ Commands such as `doctor` that do not require a project skip project discovery. 
 | `Dependency` | Resolve one-version graphs, strict locks, exact Git cache entries, and offline policy |
 | `Source` | Discover contained main/development source inventories without parsing Doria |
 | `Build` | Select managed paths and write compiler plans and receipts atomically |
+| `Native` | Resolve native library declarations to typed link inputs, asking pkg-config where declared |
 | `Workspace` | Discover members, select packages, and preserve workspace lock authority |
 | `Processor` | Filter compiler metadata, execute exact processors, and publish generated source |
 | `Testing` | Validate unified schema-3 test records, compile one direct-call dispatcher, and isolate test processes |

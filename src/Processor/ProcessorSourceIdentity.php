@@ -20,7 +20,7 @@ final class ProcessorSourceIdentity
 
         return $processor->source->identity() . "\0content\0"
             . (new PathContentFingerprint())->calculate(
-                $processor->manifestFingerprint,
+                $processor,
                 $processor->inventoryFor(new SelectedPackageTarget($target)),
             );
     }

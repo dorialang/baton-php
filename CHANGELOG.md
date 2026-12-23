@@ -14,7 +14,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dor
 - Compile-time main and development autoload discovery with simple or advanced
   namespace mappings, deterministic include/exclude matching, exact-case and
   symlink containment checks, and stable source identities.
-- Compiler build-plan schema 1 emission for schema-2 projects, target-scoped
+- `[native-libraries]` in `Baton.toml`: link C libraries found through
+  pkg-config, on the system, in the package, or as a macOS framework, including
+  those of dependencies. Build receipts record what was found.
+- `unsafe = "deny"` in `[package]`, which refuses unsafe code in that package.
+- `windows-subsystem` on binary targets, which chooses a console or window
+  program on Windows.
+- `baton doctor` reports the installed `pkg-config`.
+- Compiler build-plan schema 2 emission for schema-2 projects, target-scoped
   build layouts, deterministic build receipts, and source-only library builds.
 - Atomic processor-generated source publication with strict provenance and stale-output validation.
 - The Baton command boundary and Doria-style diagnostics.
@@ -65,6 +72,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dor
 
 ### Changed
 
+- Schema-2 projects need a `doriac` that reads build-plan schema 2. An earlier
+  compiler, selected with `--compiler`, stops with `E0676`.
 - `baton new` now creates a schema-2 local, non-publishable binary project.
 - Existing schema-1 projects retain their exact manifest interpretation,
   compiler invocation, command behavior, and build layout.

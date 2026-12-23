@@ -83,6 +83,61 @@ final class Schema2CommandTest extends TestCase
         self::assertStringContainsString('Library Target Has No Artifact', $rejected['stderr']);
     }
 
+    public function testReceiptRecordsWhatPkgConfigAnsweredAndAnUnknownOptionStopsTheBuild(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('The fake pkg-config is a shell script.');
+        }
+        $root = $this->project();
+        $compiler = $this->fakeCompiler($root);
+        $system = Platform::host()->system->value;
+        self::assertNotFalse(file_put_contents(
+            $root . '/Baton.toml',
+            "\n[native-libraries.zlib]\n{$system} = { pkg-config = \"zlib\" }\n",
+            FILE_APPEND,
+        ));
+        $tools = $this->temporaryDirectory('tools');
+        $pkgConfig = static fn (string $libs): string => <<<SH
+#!/bin/sh
+if [ "\$1" = --modversion ]; then echo 1.3; else echo '{$libs}'; fi
+SH;
+        $environment = ['PATH' => $tools . PATH_SEPARATOR . getenv('PATH')];
+        $command = ['build', '--binary', 'web', '--compiler', $compiler];
+
+        $this->writeExecutable($tools . '/pkg-config', $pkgConfig('-L/opt/zlib/lib -lz'));
+        $result = $this->runBaton($command, $root, environment: $environment);
+        self::assertSame(0, $result['exitCode'], $result['stderr']);
+        $receiptPath = $this->targetDirectory($root, 'development', 'web') . '/build.json';
+        $receipt = json_decode((string) file_get_contents($receiptPath), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($receipt);
+        self::assertSame([[
+            'compilerPackage' => 'acme/blog',
+            'name' => 'zlib',
+            'link' => 'dynamic',
+            'inputs' => [
+                ['kind' => 'searchPath', 'path' => '/opt/zlib/lib'],
+                ['kind' => 'library', 'name' => 'z'],
+            ],
+            'runtimeFiles' => [],
+            'pkgConfig' => ['package' => 'zlib', 'version' => '1.3', 'libs' => "-L/opt/zlib/lib -lz\n"],
+        ]], $receipt['nativeLibraries']);
+
+        $this->writeExecutable($tools . '/pkg-config', $pkgConfig('-lz -Wl,--wrap=main'));
+        $refused = $this->runBaton($command, $root, environment: $environment);
+        self::assertSame(1, $refused['exitCode']);
+        self::assertStringContainsString('Error[B0325]: pkg-config Option Is Not Supported', $refused['stderr']);
+        self::assertStringContainsString('`-Wl,--wrap=main`', $refused['stderr']);
+        self::assertStringContainsString('native library `zlib`', $refused['stderr']);
+    }
+
+    public function testAuditAnswersThatTheCompilerDoesNotReportUnsafeCode(): void
+    {
+        $result = $this->runBaton(['audit', 'unsafe', '--any-option'], $this->temporaryDirectory('audit'));
+
+        self::assertSame(1, $result['exitCode']);
+        self::assertStringContainsString('Error[B0102]: `baton audit unsafe` Is Not Available', $result['stderr']);
+    }
+
     public function testFailedBuildRemovesStaleTargetOutputsAndReceipt(): void
     {
         $root = $this->project();
@@ -234,7 +289,7 @@ if (!is_int($planIndex) || !isset($argv[$planIndex + 1])) {
     exit(91);
 }
 $plan = json_decode((string) file_get_contents($argv[$planIndex + 1]), true);
-if (($plan['schemaVersion'] ?? null) !== 1 || ($plan['rootPackage'] ?? null) !== 'acme/blog') {
+if (($plan['schemaVersion'] ?? null) !== 2 || ($plan['rootPackage'] ?? null) !== 'acme/blog') {
     fwrite(STDERR, "invalid build plan\n");
     exit(92);
 }

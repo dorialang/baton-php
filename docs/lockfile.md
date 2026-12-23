@@ -29,5 +29,6 @@ authority. Schema 1 is never interpreted as schema 2, and schema 2 is rejected
 for standalone projects.
 
 Schema-2 build receipts record the SHA-256 of the exact lock bytes. They also
-record deterministic content fingerprints for live path dependencies. Git
+record deterministic content fingerprints for live path dependencies, covering
+the manifest, main sources, and shipped native library files. Git
 content is already identified by its exact locked commit.

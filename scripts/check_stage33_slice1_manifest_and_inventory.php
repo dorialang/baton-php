@@ -29,7 +29,7 @@ $require('src/Manifest/ManifestLoader.php', [
 ]);
 $require('src/Source/SourceDiscovery.php', ['without parsing Doria', "'main'", "'development'", "'generated'", 'usort(']);
 $require('src/Source/GeneratedSourceInput.php', ['generatedFor', 'contentHash', 'producer', 'owner']);
-$require('src/Build/BuildPlanBuilder.php', ["'schemaVersion' => 1", "'dependencies' => \$dependencies", "'generatedFor'"]);
+$require('src/Build/BuildPlanBuilder.php', ["SCHEMA_VERSION = 2", "'unsafePolicy' =>", "'nativeLibraries' =>", "'dependencies' => \$dependencies", "'generatedFor'"]);
 $require('src/Build/BuildLayout.php', ["'build-plan.json'", "'build.json'", 'Managed Build Path Escapes Project']);
 $require('templates/project/Baton.toml', ['manifest-version = 2', 'edition = "2026"', 'publishable = false', '[autoload.namespaces]']);
 $require('docs/baton-php-development-plan.md', [

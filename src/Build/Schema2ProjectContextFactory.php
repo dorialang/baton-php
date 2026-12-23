@@ -13,6 +13,7 @@ use Doria\Baton\Dependency\WorkspaceLockFileStore;
 use Doria\Baton\Manifest\Schema2Manifest;
 use Doria\Baton\Manifest\SelectedPackageTarget;
 use Doria\Baton\Inventory\ManagedInventoryStore;
+use Doria\Baton\Native\NativeLibraryResolver;
 use Doria\Baton\Processor\ProcessorOrchestrator;
 use Doria\Baton\Source\GeneratedSourceInput;
 use Doria\Baton\Source\SourceDiscovery;
@@ -36,6 +37,7 @@ final class Schema2ProjectContextFactory
         ?WorkspaceContext $workspace = null,
         bool $development = false,
         ?OutputInterface $output = null,
+        bool $links = true,
     ): Schema2ProjectContext {
         $canonicalRoot = realpath($projectRoot);
         if ($canonicalRoot === false) {
@@ -102,6 +104,9 @@ final class Schema2ProjectContextFactory
         $generatedSources = [...$generatedSources, ...$processorRun->sources];
         $inventory = $processorRun->rootInventory;
         $graph = $processorRun->graph;
+        $nativeLibraries = $links
+            ? (new NativeLibraryResolver())->resolveGraph($canonicalRoot, $manifest, $graph, $development)
+            : [];
         $plan = (new BuildPlanBuilder())->build(
             $canonicalRoot,
             $manifest,
@@ -110,6 +115,7 @@ final class Schema2ProjectContextFactory
             $profile === 'release' ? 'release' : 'fast',
             $graph,
             $development,
+            nativeLibraries: $nativeLibraries,
         );
         $written = (new BuildPlanWriter())->write($plan, $layout->buildPlan);
 
@@ -127,6 +133,7 @@ final class Schema2ProjectContextFactory
             $written,
             $generatedSources,
             $processorRun->facts,
+            $nativeLibraries,
         );
         (new ManagedInventoryStore())->recordContext(
             $context->storageRoot,

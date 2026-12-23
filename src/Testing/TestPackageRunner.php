@@ -12,7 +12,10 @@ use Doria\Baton\Compiler\CompilerAdapter;
 use Doria\Baton\Compiler\MetadataReader;
 use Doria\Baton\Dependency\NetworkPolicy;
 use Doria\Baton\Diagnostics\BatonError;
+use Doria\Baton\Diagnostics\TerminalText;
 use Doria\Baton\Manifest\Schema2Manifest;
+use Doria\Baton\Manifest\WindowsSubsystem;
+use Doria\Baton\Native\ResolvedNativeLibrary;
 use Doria\Baton\Manifest\SelectedPackageTarget;
 use Doria\Baton\Inventory\ManagedInventoryStore;
 use Doria\Baton\Process\BoundedProcessRunner;
@@ -81,7 +84,7 @@ final class TestPackageRunner
             $manifest->package->compilerIdentity,
             $filter,
         );
-        $output->writeln($this->terminalSafe($manifest->package->name));
+        $output->writeln(TerminalText::singleLine($manifest->package->name));
         if ($tests === []) {
             $output->writeln('  0 tests');
 
@@ -106,6 +109,7 @@ final class TestPackageRunner
             $dispatcherPath,
             $manifest->package->compilerIdentity,
             $profile,
+            $context->nativeLibraries[$manifest->package->compilerIdentity] ?? [],
         );
         $written = (new BuildPlanWriter())->write(
             new BuildPlan($plan),
@@ -218,7 +222,10 @@ final class TestPackageRunner
         return $source;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @param list<ResolvedNativeLibrary> $nativeLibraries Of the tested package.
+     * @return array<string, mixed>
+     */
     private function testPlan(
         string $json,
         string $projectRoot,
@@ -226,6 +233,7 @@ final class TestPackageRunner
         string $dispatcherPath,
         string $compilerPackage,
         string $profile,
+        array $nativeLibraries,
     ): array {
         $plan = $this->buildPlanDocument($json);
         $packages = $this->packages($plan['packages'] ?? null);
@@ -256,6 +264,14 @@ final class TestPackageRunner
                 foreach ($mappings as $mappingIndex => $mapping) {
                     $mapping['path'] = $projectPrefix . $mapping['path'];
                     $mappings[$mappingIndex] = $mapping;
+                }
+                if ($nativeLibraries !== []) {
+                    $package['nativeLibraries'] = array_map(
+                        static fn (ResolvedNativeLibrary $library): array => $library
+                            ->under($projectPrefix)
+                            ->document(),
+                        $nativeLibraries,
+                    );
                 }
             }
             $mappings[] = [
@@ -289,6 +305,7 @@ final class TestPackageRunner
             'name' => 'baton-tests',
             'kind' => 'binary',
             'entrySource' => $dispatcherIdentity,
+            'windowsSubsystem' => WindowsSubsystem::Console->value,
             'activeScopes' => ['main', 'development', 'generated'],
         ];
         if (is_array($plan['compiler'] ?? null)) {
@@ -466,7 +483,7 @@ final class TestPackageRunner
         }
         for ($index = $common; $index < count($test->suitePathIdentities); ++$index) {
             $heading = $test->pathSegments[$index] ?? '';
-            $output->writeln(str_repeat('  ', $index + 1) . $this->terminalSafe($heading));
+            $output->writeln(str_repeat('  ', $index + 1) . TerminalText::singleLine($heading));
         }
         $depth = count($test->suitePathIdentities) + 1;
         $leaf = $test->pathSegments === []
@@ -480,7 +497,7 @@ final class TestPackageRunner
             str_repeat('  ', $depth)
                 . $status
                 . ' '
-                . $this->terminalSafe($leaf)
+                . TerminalText::singleLine($leaf)
                 . $category,
         );
     }
@@ -497,44 +514,44 @@ final class TestPackageRunner
             $matcher = $outcome->matcherSourceName() ?? $outcome->matcher ?? 'unknown';
             $output->writeln($indent . 'Matcher: ' . ($outcome->negated ? 'not->' : '') . $matcher);
             if ($outcome->userMessage !== null) {
-                $output->writeln($indent . 'Message: ' . $this->terminalSafe($outcome->userMessage));
+                $output->writeln($indent . 'Message: ' . TerminalText::singleLine($outcome->userMessage));
             }
             if ($outcome->expected !== null) {
                 $output->writeln(
-                    $indent . 'Expected: ' . $this->terminalSafe($outcome->expected['presentation']),
+                    $indent . 'Expected: ' . TerminalText::singleLine($outcome->expected['presentation']),
                 );
             }
             if ($outcome->actual !== null) {
                 $output->writeln(
-                    $indent . 'Actual: ' . $this->terminalSafe($outcome->actual['presentation']),
+                    $indent . 'Actual: ' . TerminalText::singleLine($outcome->actual['presentation']),
                 );
             }
             if ($outcome->difference !== null) {
-                $output->writeln($indent . 'Difference: ' . $this->terminalSafe($outcome->difference));
+                $output->writeln($indent . 'Difference: ' . TerminalText::singleLine($outcome->difference));
             }
             $this->renderOrigin($output, $indent, $outcome);
         } elseif ($result->category === TestOutcomeCategory::UnexpectedCheckedError && $outcome !== null) {
-            $output->writeln($indent . 'Error: ' . $this->terminalSafe($outcome->errorType ?? 'Error'));
-            $output->writeln($indent . 'Message: ' . $this->terminalSafe($outcome->message ?? ''));
+            $output->writeln($indent . 'Error: ' . TerminalText::singleLine($outcome->errorType ?? 'Error'));
+            $output->writeln($indent . 'Message: ' . TerminalText::singleLine($outcome->message ?? ''));
             $this->renderOrigin($output, $indent, $outcome);
         } elseif ($result->category === TestOutcomeCategory::FatalPanic && $outcome !== null) {
-            $output->writeln($indent . 'Panic: ' . $this->terminalSafe($outcome->diagnosticCode ?? 'unknown'));
+            $output->writeln($indent . 'Panic: ' . TerminalText::singleLine($outcome->diagnosticCode ?? 'unknown'));
             if ($outcome->message !== null && $outcome->message !== '') {
-                $output->writeln($indent . 'Message: ' . $this->terminalSafe($outcome->message));
+                $output->writeln($indent . 'Message: ' . TerminalText::singleLine($outcome->message));
             }
             foreach ($outcome->facts as $fact) {
                 $value = is_bool($fact['value']) ? ($fact['value'] ? 'true' : 'false') : (string) $fact['value'];
                 $output->writeln(
                     $indent
-                        . $this->terminalSafe($fact['name'])
+                        . TerminalText::singleLine($fact['name'])
                         . ': '
-                        . $this->terminalSafe($value),
+                        . TerminalText::singleLine($value),
                 );
             }
             $this->renderOrigin($output, $indent, $outcome);
         } else {
             $output->writeln(
-                $indent . $this->terminalSafe($result->infrastructureDetail ?? 'Test process failed.'),
+                $indent . TerminalText::singleLine($result->infrastructureDetail ?? 'Test process failed.'),
             );
         }
         $output->writeln('');
@@ -550,13 +567,13 @@ final class TestPackageRunner
             . $outcome->origin['line']
             . ':'
             . $outcome->origin['column'];
-        $output->writeln($indent . 'At: ' . $this->terminalSafe($location));
+        $output->writeln($indent . 'At: ' . TerminalText::singleLine($location));
         if ($outcome->origin['function'] !== null
             && $outcome->origin['function'] !== ''
             && !$this->generatedCallable($outcome->origin['function'])
         ) {
             $output->writeln(
-                $indent . 'Function: ' . $this->terminalSafe($outcome->origin['function']),
+                $indent . 'Function: ' . TerminalText::singleLine($outcome->origin['function']),
             );
         }
     }
@@ -573,7 +590,7 @@ final class TestPackageRunner
     {
         $output->writeln('--- stdout ---');
         if ($result->process->stdout !== '') {
-            $stdout = $this->terminalSafe($result->process->stdout, true);
+            $stdout = TerminalText::block($result->process->stdout);
             $output->write($stdout);
             if (!str_ends_with($stdout, "\n")) {
                 $output->writeln('');
@@ -581,7 +598,7 @@ final class TestPackageRunner
         }
         $output->writeln('--- stderr ---');
         if ($result->process->stderr !== '') {
-            $stderr = $this->terminalSafe($result->process->stderr, true);
+            $stderr = TerminalText::block($result->process->stderr);
             $output->write($stderr);
             if (!str_ends_with($stderr, "\n")) {
                 $output->writeln('');
@@ -591,24 +608,6 @@ final class TestPackageRunner
             ? 'signal ' . ($result->process->signal ?? 'unknown')
             : 'exit ' . ($result->process->exitCode ?? 'unknown');
         $output->writeln("--- {$termination} ---");
-    }
-
-    private function terminalSafe(string $value, bool $preserveNewlines = false): string
-    {
-        $safe = '';
-        $length = strlen($value);
-        for ($index = 0; $index < $length; ++$index) {
-            $byte = ord($value[$index]);
-            if ($byte === 10 && $preserveNewlines) {
-                $safe .= "\n";
-            } elseif ($byte < 32 || $byte === 127) {
-                $safe .= sprintf('\\u%04x', $byte);
-            } else {
-                $safe .= $value[$index];
-            }
-        }
-
-        return $safe;
     }
 
     /**

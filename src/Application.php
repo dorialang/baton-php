@@ -91,6 +91,13 @@ final class Application
                 'bench',
                 "Benchmark orchestration is reserved for a later stage."
             )),
+            // The inventory is compiler metadata, which `doriac` does not offer yet.
+            new StageGatedCommand('audit', 'List the unsafe code of a project and its dependencies', $stage33(
+                'audit unsafe',
+                'The list of unsafe code comes from the compiler, and this compiler does not report it. '
+                    . 'To keep unsafe code out of a package, set `unsafe = "deny"` in the `[package]` table '
+                    . 'of its Baton.toml.'
+            )),
         ];
     }
 }

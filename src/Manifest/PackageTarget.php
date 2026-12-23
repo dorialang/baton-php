@@ -11,4 +11,7 @@ interface PackageTarget
     public function kind(): string;
 
     public function entry(): ?string;
+
+    /** Null for a target that is not a program. */
+    public function windowsSubsystem(): ?WindowsSubsystem;
 }

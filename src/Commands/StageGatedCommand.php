@@ -23,6 +23,8 @@ final class StageGatedCommand extends BatonCommand
     ) {
         parent::__construct($name);
         $this->setDescription($description);
+        // The diagnostic answers every spelling of the command, arguments included.
+        $this->ignoreValidationErrors();
     }
 
     protected function handle(InputInterface $input, OutputInterface $output): int

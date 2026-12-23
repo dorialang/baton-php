@@ -24,4 +24,9 @@ final readonly class LibraryTarget implements PackageTarget
     {
         return null;
     }
+
+    public function windowsSubsystem(): null
+    {
+        return null;
+    }
 }

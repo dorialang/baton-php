@@ -45,6 +45,10 @@ another processor's output. A successful empty result removes that processor's
 stale output. Generated files enter the final compiler plan, receipts, private
 inventory, and project document, but never trigger a recursive processor pass.
 
+A processor may use native libraries, its own or those of its dependencies. They
+are linked when Baton builds the processor, and replacing a library file that a
+path processor ships rebuilds it.
+
 The exact cache key includes protocol, compiler revision, graph fingerprint,
 processor source and binary identity, attribute filter, and request bytes.
 Offline mode never builds or executes a processor; it accepts only an exact,

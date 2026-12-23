@@ -49,7 +49,8 @@ entry = "src/worker.doria"
 
 The shorthand and explicit targets are mutually exclusive. Target names are
 unique lowercase filesystem-safe slugs. There is no default-target field and no
-generic `--target` selector. See [Package targets](targets.md).
+generic `--target` selector. A binary can also set `windows-subsystem`. See
+[Package targets](targets.md).
 
 ## Autoload Mappings
 
@@ -105,6 +106,69 @@ The former `git = "..."` locator is rejected with a diagnostic showing
 `source = "git"` and `url = "..."`; it is not a permanent alias. See
 [Dependencies](dependencies.md) and [Attribute processors](processors.md).
 
+## Native Libraries
+
+A package that calls a C library names it in source with `#[Library("zlib")]`
+and says where each system finds it in `[native-libraries.<name>]`:
+
+```toml
+[native-libraries.zlib]
+link = "dynamic"
+linux = { pkg-config = "zlib" }
+macos = { system = "z" }
+windows = { library = "zlib", search-paths = ["native/windows/lib"], runtime-files = ["native/windows/bin/zlib1.dll"] }
+
+[native-libraries.appkit]
+macos = { framework = "AppKit" }
+```
+
+The entries are `linux`, `macos`, and `windows`. Baton reads the one for the
+system it builds on. A system without an entry has no such library, which
+matters only when the program calls it there. Each entry uses one of these
+forms:
+
+| Form | Use it for |
+| --- | --- |
+| `pkg-config = "name"` | A library installed with a pkg-config package. Baton asks `pkg-config` how to link it. |
+| `system = "name"` | A library the linker already finds. `system = "z"` links `libz`. |
+| `library = "name"` with `search-paths` | A library that ships with the package. `search-paths` lists the package folders that hold it. |
+| `framework = "name"` | A macOS framework. |
+
+`runtime-files` goes with `library` and lists files the program loads when it
+runs, such as a DLL. They are placed in the folder of the built program, where
+the program finds them.
+
+`link = "dynamic"`, the default, loads the library when the program runs.
+`link = "static"` builds the library into the program.
+
+Search paths and runtime files are package paths and follow the rules in
+[Paths and versions](#paths-and-versions). Library names use letters, digits,
+`_`, `-`, `+`, and `.`, and start with a letter, digit, or `_`.
+
+Baton looks for native libraries when it runs `baton build`, `baton run`, and
+`baton test`. `baton check` only checks source, so it works on a machine that
+does not have them. The build receipt records what Baton found. See
+[pkg-config](toolchain.md#pkg-config) and
+[native libraries of dependencies](dependencies.md#native-libraries).
+
+## Unsafe Code
+
+Code that calls C is unsafe: the compiler cannot check what happens on the
+other side. A package refuses all unsafe code with one setting:
+
+```toml
+[package]
+name = "acme/reports"
+version = "1.0.0"
+edition = "2026"
+unsafe = "deny"
+```
+
+`baton check` and `baton build` then report every unsafe block, unsafe function,
+and C declaration in the package's own files. The package can still call the
+safe functions of a dependency that uses C, because every package keeps its own
+setting. The default is `unsafe = "allow"`.
+
 ## Workspace
 
 `[workspace]` declares a required `members` array. A manifest without
@@ -133,7 +197,8 @@ continues to invoke `doriac check <entry>` and
 
 ## Paths And Versions
 
-Entry and mapping paths resolve from the directory containing `Baton.toml`.
+Entry, mapping, and native library paths resolve from the directory containing
+`Baton.toml`.
 They must be relative, use exact filesystem case, remain inside the project
 after symlink resolution, and contain no parent traversal, URL, drive-qualified,
 or absolute spelling. Binary entries must identify readable UTF-8 `.doria`

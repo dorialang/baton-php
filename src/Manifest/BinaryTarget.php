@@ -9,6 +9,7 @@ final readonly class BinaryTarget implements PackageTarget
     public function __construct(
         public string $targetName,
         public string $entryPath,
+        public WindowsSubsystem $subsystem = WindowsSubsystem::Console,
     ) {
     }
 
@@ -25,5 +26,10 @@ final readonly class BinaryTarget implements PackageTarget
     public function entry(): string
     {
         return $this->entryPath;
+    }
+
+    public function windowsSubsystem(): WindowsSubsystem
+    {
+        return $this->subsystem;
     }
 }

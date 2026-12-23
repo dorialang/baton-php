@@ -10,7 +10,7 @@ use Doria\Baton\Diagnostics\BatonError;
 final readonly class Platform
 {
     public function __construct(
-        public string $name,
+        public OperatingSystem $system,
         public string $architecture,
     ) {
     }
@@ -27,10 +27,10 @@ final readonly class Platform
         $osFamily ??= PHP_OS_FAMILY;
         $machine ??= self::hostMachine($osFamily, $environment);
 
-        $name = match (strtolower($osFamily)) {
-            'windows' => 'windows',
-            'darwin' => 'macos',
-            'linux' => 'linux',
+        $system = match (strtolower($osFamily)) {
+            'windows' => OperatingSystem::Windows,
+            'darwin' => OperatingSystem::MacOs,
+            'linux' => OperatingSystem::Linux,
             default => throw new BatonError(
                 'B0204',
                 'Unsupported Host Platform',
@@ -52,7 +52,7 @@ final readonly class Platform
             ),
         };
 
-        return new self($name, $architecture);
+        return new self($system, $architecture);
     }
 
     /**
@@ -80,6 +80,6 @@ final readonly class Platform
 
     public function target(): string
     {
-        return "{$this->name}-{$this->architecture}";
+        return "{$this->system->value}-{$this->architecture}";
     }
 }

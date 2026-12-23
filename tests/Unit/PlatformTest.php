@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Doria\Baton\Tests\Unit;
 
 use Doria\Baton\Tests\TestCase;
+use Doria\Baton\Toolchain\OperatingSystem;
 use Doria\Baton\Toolchain\Platform;
 
 final class PlatformTest extends TestCase
@@ -19,7 +20,7 @@ final class PlatformTest extends TestCase
             ],
         );
 
-        self::assertSame('windows', $host->name);
+        self::assertSame(OperatingSystem::Windows, $host->system);
         self::assertSame('x86_64', $host->architecture);
         self::assertSame('windows-x86_64', $host->target());
     }

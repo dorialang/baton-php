@@ -6,7 +6,7 @@ namespace Doria\Baton\Project;
 
 use Doria\Baton\Diagnostics\BatonError;
 
-/** Canonical containment and exact-case checks shared by discovery and entries. */
+/** Canonical containment and exact-case checks for every path a manifest declares. */
 final readonly class ProjectPathResolver
 {
     public string $projectRoot;
@@ -22,12 +22,12 @@ final readonly class ProjectPathResolver
 
     public function directory(string $relativePath): ResolvedProjectPath
     {
-        return $this->resolve($relativePath, true);
+        return $this->resolve($relativePath, ProjectPathPurpose::AutoloadDirectory);
     }
 
     public function file(string $relativePath): ResolvedProjectPath
     {
-        return $this->resolve($relativePath, false);
+        return $this->resolve($relativePath, ProjectPathPurpose::EntrySource);
     }
 
     public function containsCanonical(string $canonicalPath): bool
@@ -58,10 +58,10 @@ final readonly class ProjectPathResolver
         );
     }
 
-    private function resolve(string $relativePath, bool $directory): ResolvedProjectPath
+    public function resolve(string $relativePath, ProjectPathPurpose $purpose): ResolvedProjectPath
     {
-        $normalized = $this->normalize($relativePath, $directory);
-        $this->assertExactCase($normalized);
+        $normalized = $this->normalize($relativePath, $purpose);
+        $this->assertExactCase($normalized, $purpose);
         $local = $normalized === '.'
             ? $this->projectRoot
             : $this->projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
@@ -69,42 +69,31 @@ final readonly class ProjectPathResolver
         if ($canonical === false) {
             if ($this->containsSymlink($normalized)) {
                 throw $this->error(
-                    'Autoload Symlink Cycle Was Found',
+                    $purpose->symlinkCycle(),
                     $normalized,
                     'The path could not be canonicalized through its symlink chain.',
                 );
             }
 
             throw $this->error(
-                $directory ? 'Autoload Directory Is Missing' : 'Entry Source Is Missing',
+                $purpose->missing(),
                 $normalized,
                 'The configured path does not exist.',
             );
         }
         if (!$this->containsCanonical($canonical)) {
             throw $this->error(
-                $directory ? 'Autoload Symlink Escapes Project' : 'Entry Source Escapes Project',
+                $purpose->symlinkEscapes(),
                 $normalized,
                 'The canonical target is outside the package root.',
             );
         }
-        if ($directory && !is_dir($canonical)) {
-            throw $this->error(
-                'Autoload Directory Is Missing',
-                $normalized,
-                'The configured autoload path is not a directory.',
-            );
-        }
-        if (!$directory && !is_file($canonical)) {
-            throw $this->error(
-                'Entry Source Is Missing',
-                $normalized,
-                'The configured entry path is not a regular file.',
-            );
+        if (!($purpose->isDirectory() ? is_dir($canonical) : is_file($canonical))) {
+            throw $this->error($purpose->missing(), $normalized, $purpose->wrongKind());
         }
         if (!is_readable($canonical)) {
             throw $this->error(
-                $directory ? 'Autoload Directory Is Unreadable' : 'Entry Source Is Unreadable',
+                $purpose->unreadable(),
                 $normalized,
                 'The configured path is not readable.',
             );
@@ -113,11 +102,11 @@ final readonly class ProjectPathResolver
         return new ResolvedProjectPath($normalized, $local, $canonical);
     }
 
-    private function normalize(string $path, bool $directory): string
+    private function normalize(string $path, ProjectPathPurpose $purpose): string
     {
         $normalized = str_replace('\\', '/', $path);
         if ($normalized === ''
-            || (!$directory && $normalized === '.')
+            || (!$purpose->isDirectory() && $normalized === '.')
             || str_contains($normalized, "\0")
             || str_starts_with($normalized, '/')
             || preg_match('/^[A-Za-z]:\//', $normalized) === 1
@@ -125,7 +114,7 @@ final readonly class ProjectPathResolver
             || in_array('..', explode('/', $normalized), true)
         ) {
             throw $this->error(
-                $directory ? 'Autoload Path Escapes Project' : 'Entry Source Escapes Project',
+                $purpose->pathEscapes(),
                 $path,
                 'The path must be contained and project-relative.',
             );
@@ -135,7 +124,7 @@ final readonly class ProjectPathResolver
         return $normalized === '' ? '.' : $normalized;
     }
 
-    private function assertExactCase(string $relativePath): void
+    private function assertExactCase(string $relativePath, ProjectPathPurpose $purpose): void
     {
         if ($relativePath === '.') {
             return;
@@ -146,7 +135,7 @@ final readonly class ProjectPathResolver
             $entries = @scandir($parent);
             if ($entries === false) {
                 throw $this->error(
-                    'Autoload Directory Is Unreadable',
+                    $purpose->unreadableParent(),
                     implode('/', $walked),
                     'A path segment could not be inspected.',
                 );
@@ -157,7 +146,7 @@ final readonly class ProjectPathResolver
                         $requested = implode('/', [...$walked, $segment]);
                         $actual = implode('/', [...$walked, $entry]);
                         throw $this->error(
-                            'Source Path Case Does Not Match',
+                            $purpose->wrongCase(),
                             $requested,
                             "Filesystem spelling is `{$actual}`.",
                         );

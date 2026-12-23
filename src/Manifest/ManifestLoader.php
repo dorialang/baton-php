@@ -7,6 +7,7 @@ namespace Doria\Baton\Manifest;
 use Composer\Semver\VersionParser;
 use Doria\Baton\Diagnostics\BatonError;
 use Doria\Baton\Project\ProjectLocator;
+use Doria\Baton\Toolchain\OperatingSystem;
 use PhpCollective\Toml\Toml;
 use PhpCollective\Toml\TomlVersion;
 use UnexpectedValueException;
@@ -30,6 +31,7 @@ final class ManifestLoader
         'dependencies',
         'dev-dependencies',
         'processors',
+        'native-libraries',
         'workspace',
     ];
 
@@ -41,6 +43,8 @@ final class ManifestLoader
         'publishable',
         'kind',
         'entry',
+        'windows-subsystem',
+        'unsafe',
     ];
 
     /** @var list<string> */
@@ -162,10 +166,18 @@ final class ManifestLoader
     /** @param array<string, mixed> $values */
     private function schema2(string $projectRoot, array $values): Schema2Manifest|WorkspaceManifest
     {
+        if (array_key_exists('unsafe', $values)) {
+            throw $this->error(
+                'B0321',
+                'Unsafe Policy Is Outside The Package',
+                'unsafe',
+                'The policy belongs to one package. Move `unsafe` into its `[package]` table.',
+            );
+        }
         $this->rejectUnknown($values, self::SCHEMA_2_TOP_LEVEL, '');
         $workspace = $this->workspace($values);
         if (!array_key_exists('package', $values)) {
-            foreach (['targets', 'autoload', 'autoload-dev', 'dependencies', 'dev-dependencies', 'processors'] as $field) {
+            foreach (['targets', 'autoload', 'autoload-dev', 'dependencies', 'dev-dependencies', 'processors', 'native-libraries'] as $field) {
                 if (array_key_exists($field, $values)) {
                     throw $this->error(
                         'B0390',
@@ -225,6 +237,7 @@ final class ManifestLoader
             $developmentDependencies,
             $processors,
             $workspace,
+            $this->nativeLibraries($values),
         );
     }
 
@@ -306,6 +319,7 @@ final class ManifestLoader
             $version,
             $edition,
             $publishable,
+            $this->unsafePolicy($values),
         );
     }
 
@@ -315,14 +329,16 @@ final class ManifestLoader
         /** @var array<string, mixed> $packageValues */
         $packageValues = $values['package'];
         $hasShorthand = array_key_exists('kind', $packageValues)
-            || array_key_exists('entry', $packageValues);
+            || array_key_exists('entry', $packageValues)
+            || array_key_exists('windows-subsystem', $packageValues);
         $hasExplicit = array_key_exists('targets', $values);
         if ($hasShorthand && $hasExplicit) {
             throw $this->error(
                 'B0309',
                 'Package Target Modes Conflict',
                 'targets',
-                'Package-level `kind`/`entry` cannot be combined with explicit target tables.',
+                'Package-level `kind`, `entry`, and `windows-subsystem` cannot be combined with '
+                    . 'explicit target tables; write them in each `[[targets.binary]]` table.',
             );
         }
 
@@ -343,7 +359,11 @@ final class ManifestLoader
 
             return new TargetCollection(
                 null,
-                [new BinaryTarget($nameSegments[count($nameSegments) - 1], $entry)],
+                [new BinaryTarget(
+                    $nameSegments[count($nameSegments) - 1],
+                    $entry,
+                    $this->windowsSubsystem($packageValues, 'package'),
+                )],
             );
         }
 
@@ -380,11 +400,11 @@ final class ManifestLoader
                 }
                 $path = "targets.binary.{$index}";
                 $binaryValue = $this->stringKeyedTable($binaryValue, $path);
-                $this->rejectUnknown($binaryValue, ['name', 'entry'], $path);
+                $this->rejectUnknown($binaryValue, ['name', 'entry', 'windows-subsystem'], $path);
                 $name = $this->targetName($this->requireString($binaryValue, 'name', $path));
                 $entry = $this->requireString($binaryValue, 'entry', $path);
                 $this->assertEntryPath($entry, "{$path}.entry");
-                $binaries[] = new BinaryTarget($name, $entry);
+                $binaries[] = new BinaryTarget($name, $entry, $this->windowsSubsystem($binaryValue, $path));
             }
         }
 
@@ -764,6 +784,178 @@ final class ManifestLoader
         ksort($processors, SORT_STRING);
 
         return $processors;
+    }
+
+    /** @param array<string, mixed> $values */
+    private function unsafePolicy(array $values): UnsafePolicy
+    {
+        if (!array_key_exists('unsafe', $values)) {
+            return UnsafePolicy::Allow;
+        }
+        $policy = $this->requireString($values, 'unsafe', 'package');
+
+        return UnsafePolicy::tryFrom($policy) ?? throw $this->error(
+            'B0321',
+            'Unsafe Policy Is Invalid',
+            'package.unsafe',
+            "Unsafe policy `{$policy}` is unknown. Write `\"deny\"` to refuse unsafe code in this "
+                . 'package, or `"allow"` to permit it.',
+        );
+    }
+
+    /** @param array<string, mixed> $values */
+    private function windowsSubsystem(array $values, string $parent): WindowsSubsystem
+    {
+        if (!array_key_exists('windows-subsystem', $values)) {
+            return WindowsSubsystem::Console;
+        }
+        $subsystem = $this->requireString($values, 'windows-subsystem', $parent);
+
+        return WindowsSubsystem::tryFrom($subsystem) ?? throw $this->error(
+            'B0322',
+            'Windows Subsystem Is Invalid',
+            "{$parent}.windows-subsystem",
+            "Windows subsystem `{$subsystem}` is unknown. Write `\"console\"` for a program that uses "
+                . 'the terminal, or `"gui"` for a program that opens windows.',
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, NativeLibrary>
+     */
+    private function nativeLibraries(array $values): array
+    {
+        if (!array_key_exists('native-libraries', $values)) {
+            return [];
+        }
+        $systems = array_column(OperatingSystem::cases(), 'value');
+        $libraries = [];
+        foreach ($this->requireTable($values, 'native-libraries') as $name => $raw) {
+            $path = "native-libraries.{$name}";
+            if ($name === '' || preg_match('/[\x00-\x1f\x7f]/', $name) === 1) {
+                throw $this->nativeLibraryError(
+                    $path,
+                    'A native library needs a name, the same one the source writes in `#[Library("name")]`.',
+                );
+            }
+            if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
+                throw $this->wrongType($path, 'a table', $raw);
+            }
+            $declaration = $this->stringKeyedTable($raw, $path);
+            $this->rejectUnknown($declaration, ['link', ...$systems], $path);
+            $link = LinkMode::Dynamic;
+            if (array_key_exists('link', $declaration)) {
+                $mode = $this->requireString($declaration, 'link', $path);
+                $link = LinkMode::tryFrom($mode) ?? throw $this->nativeLibraryError(
+                    "{$path}.link",
+                    "Link mode `{$mode}` is unknown. Write `\"dynamic\"` to load the library when the "
+                        . 'program runs, or `"static"` to build it into the program.',
+                );
+            }
+            $sources = [];
+            foreach (OperatingSystem::cases() as $system) {
+                if (array_key_exists($system->value, $declaration)) {
+                    $sources[$system->value] = $this->nativeLibrarySource(
+                        $this->requireTable($declaration, $system->value, $path),
+                        $system,
+                        "{$path}.{$system->value}",
+                    );
+                }
+            }
+            $libraries[$name] = new NativeLibrary($name, $link, $sources);
+        }
+        ksort($libraries, SORT_STRING);
+
+        return $libraries;
+    }
+
+    /** @param array<string, mixed> $values */
+    private function nativeLibrarySource(array $values, OperatingSystem $system, string $path): NativeLibrarySource
+    {
+        $forms = array_column(NativeLibraryForm::cases(), 'value');
+        $this->rejectUnknown($values, [...$forms, 'search-paths', 'runtime-files'], $path);
+        $declared = array_values(array_intersect($forms, array_keys($values)));
+        if (count($declared) !== 1) {
+            throw $this->nativeLibraryError(
+                $path,
+                'Say where this system finds the library with exactly one of `pkg-config`, `system`, '
+                    . '`library`, or `framework`.',
+            );
+        }
+        $form = NativeLibraryForm::from($declared[0]);
+        $name = $this->requireString($values, $form->value, $path);
+        if (!LinkName::isValid($name)) {
+            throw $this->nativeLibraryError(
+                "{$path}.{$form->value}",
+                "`{$name}` is not a library name. Use " . LinkName::DESCRIPTION . '.',
+            );
+        }
+        if ($form === NativeLibraryForm::PkgConfig && str_ends_with($name, '.pc')) {
+            throw $this->nativeLibraryError(
+                "{$path}.{$form->value}",
+                'Write the pkg-config name without `.pc`: `pkg-config = "' . substr($name, 0, -3) . '"`.',
+            );
+        }
+        if ($form === NativeLibraryForm::Framework && $system !== OperatingSystem::MacOs) {
+            throw $this->nativeLibraryError(
+                "{$path}.framework",
+                'Frameworks exist only on macOS. Move this entry to `macos`, or name the library '
+                    . "{$system->value} uses with `pkg-config`, `system`, or `library`.",
+            );
+        }
+        if ($form !== NativeLibraryForm::Library) {
+            foreach (['search-paths', 'runtime-files'] as $field) {
+                if (array_key_exists($field, $values)) {
+                    throw $this->nativeLibraryError(
+                        "{$path}.{$field}",
+                        "`{$field}` describes a library that ships with the package, so it goes with "
+                            . "`library`, not with `{$form->value}`.",
+                    );
+                }
+            }
+
+            return new NativeLibrarySource($form, $name);
+        }
+        $searchPaths = $this->nativePaths($values, 'search-paths', $path, 'Native Library Path Escapes Project', true);
+        if ($searchPaths === []) {
+            throw $this->nativeLibraryError(
+                "{$path}.search-paths",
+                'Name the package directories that hold the library, such as '
+                    . '`search-paths = ["native/' . $system->value . '/lib"]`. For a library the linker already '
+                    . "finds, write `system = \"{$name}\"`.",
+            );
+        }
+
+        return new NativeLibrarySource(
+            $form,
+            $name,
+            $searchPaths,
+            $this->nativePaths($values, 'runtime-files', $path, 'Native Runtime File Escapes Project', false),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return list<string>
+     */
+    private function nativePaths(array $values, string $field, string $parent, string $heading, bool $allowDot): array
+    {
+        if (!array_key_exists($field, $values)) {
+            return [];
+        }
+        $paths = [];
+        foreach ($this->stringList($values[$field], "{$parent}.{$field}") as $path) {
+            $this->assertRelativePath($path, "{$parent}.{$field}", $heading, $allowDot);
+            $paths[] = $path;
+        }
+
+        return $paths;
+    }
+
+    private function nativeLibraryError(string $path, string $body): BatonError
+    {
+        return $this->error('B0320', 'Native Library Declaration Is Invalid', $path, $body);
     }
 
     private function assertDependencyPackageName(string $package, string $path): void

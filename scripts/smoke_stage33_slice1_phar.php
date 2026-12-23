@@ -107,7 +107,7 @@ if (($argv[1] ?? '') === '--version' && ($argv[2] ?? '') === '--json') {
 $index = array_search('--build-plan', $argv, true);
 if (is_int($index)) {
     $plan = json_decode((string) file_get_contents($argv[$index + 1] ?? ''), true);
-    if (($plan['schemaVersion'] ?? null) !== 1) {
+    if (($plan['schemaVersion'] ?? null) !== 2) {
         exit(92);
     }
 }

@@ -8,6 +8,7 @@ use Doria\Baton\Dependency\ResolvedDependencyGraph;
 use Doria\Baton\Dependency\ResolvedWorkspaceGraph;
 use Doria\Baton\Manifest\Schema2Manifest;
 use Doria\Baton\Manifest\SelectedPackageTarget;
+use Doria\Baton\Native\ResolvedNativeLibrary;
 use Doria\Baton\Source\SourceInventory;
 use Doria\Baton\Source\GeneratedSourceInput;
 use Doria\Baton\Toolchain\ToolchainSelection;
@@ -17,6 +18,7 @@ final readonly class Schema2ProjectContext
     /**
      * @param list<GeneratedSourceInput> $generatedSources
      * @param list<array<string, string>> $processorFacts
+     * @param array<string, non-empty-list<ResolvedNativeLibrary>> $nativeLibraries Keyed by compiler package identity.
      */
     public function __construct(
         public string $projectRoot,
@@ -32,6 +34,7 @@ final readonly class Schema2ProjectContext
         public WrittenBuildPlan $buildPlan,
         public array $generatedSources,
         public array $processorFacts,
+        public array $nativeLibraries = [],
     ) {
     }
 }

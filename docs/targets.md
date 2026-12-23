@@ -23,6 +23,29 @@ target. `run` auto-selects only when there is exactly one binary; it never runs 
 library. Ambiguous diagnostics list binaries and the library separately. Baton
 does not provide `--target` or a manifest default-target field.
 
+## Console And Window Programs On Windows
+
+Windows starts a program either with a console or as a window program. A binary
+target chooses with `windows-subsystem`:
+
+```toml
+[[targets.binary]]
+name = "editor"
+entry = "src/editor.doria"
+windows-subsystem = "gui"
+```
+
+- `"console"`, the default, is for a program that reads or writes text in a
+  terminal.
+- `"gui"` is for a program that opens its own windows. Windows shows no console
+  window for it.
+
+With the one-binary shorthand, write `windows-subsystem` in `[package]` next to
+`entry`. Linux and macOS programs are the same with either value. Library
+targets do not take the setting.
+
+## Build Directories And Sources
+
 Each selected target has its own
 `build/<host-target>/<profile>/<target-name>/` directory. Binary builds compile
 the selected entry and name the executable after the target. Library builds run

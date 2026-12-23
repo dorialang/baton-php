@@ -81,6 +81,10 @@ final readonly class BuildReceiptWriter
                 'responseSha256' => $fact['responseSha256'],
             ], $context->processorFacts);
         }
+        $nativeLibraries = $this->nativeLibraries($context);
+        if ($nativeLibraries !== []) {
+            $document['nativeLibraries'] = $nativeLibraries;
+        }
         $json = json_encode(
             $document,
             JSON_PRETTY_PRINT
@@ -89,6 +93,27 @@ final readonly class BuildReceiptWriter
                 | JSON_THROW_ON_ERROR,
         ) . "\n";
         $this->files->write($context->layout->receipt, $json, 'Build Metadata Could Not Be Written');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function nativeLibraries(Schema2ProjectContext $context): array
+    {
+        $records = [];
+        foreach ($context->nativeLibraries as $package => $libraries) {
+            foreach ($libraries as $library) {
+                $record = ['compilerPackage' => $package, ...$library->document()];
+                if ($library->pkgConfig !== null) {
+                    $record['pkgConfig'] = [
+                        'package' => $library->pkgConfig->module,
+                        'version' => $library->pkgConfig->version,
+                        'libs' => $library->pkgConfig->output,
+                    ];
+                }
+                $records[] = $record;
+            }
+        }
+
+        return $records;
     }
 
     /** @return list<array{package: string, compilerPackage: string, contentSha256: string}> */
@@ -103,10 +128,7 @@ final readonly class BuildReceiptWriter
             $dependencies[] = [
                 'package' => $package->manifest->package->name,
                 'compilerPackage' => $package->manifest->package->compilerIdentity,
-                'contentSha256' => $fingerprints->calculate(
-                    $package->manifestFingerprint,
-                    $package->inventory,
-                ),
+                'contentSha256' => $fingerprints->calculate($package, $package->inventory),
             ];
         }
 

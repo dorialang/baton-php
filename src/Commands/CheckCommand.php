@@ -56,6 +56,7 @@ final class CheckCommand extends BatonCommand
             network: DependencyOptions::network($input),
             workspace: $selection->workspace,
             output: $output,
+            links: false,
         );
 
         return (new CompilerAdapter($toolchain->compilerPath))->passthrough(
@@ -97,6 +98,7 @@ final class CheckCommand extends BatonCommand
                     network: DependencyOptions::network($input),
                     workspace: $workspace,
                     output: $output,
+                    links: false,
                 );
                 $exit = (new CompilerAdapter($toolchain->compilerPath))->passthrough(
                     ['check', '--build-plan', $context->buildPlan->path],

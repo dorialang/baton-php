@@ -8,6 +8,7 @@ use Doria\Baton\Application;
 use Doria\Baton\Dependency\CacheRootLocator;
 use Doria\Baton\Dependency\GitClient;
 use Doria\Baton\Diagnostics\BatonError;
+use Doria\Baton\Native\PkgConfig;
 use Doria\Baton\Project\ProjectLocator;
 use Doria\Baton\Toolchain\NativeCompilerProbe;
 use Doria\Baton\Toolchain\Platform;
@@ -38,7 +39,7 @@ final class DoctorCommand extends BatonCommand
         $this->line($output, 'PASS', 'Release channel', $this->releaseChannel());
         $this->line($output, 'PASS', 'Baton executable', $this->batonExecutable());
         $this->line($output, 'PASS', 'PHP runtime', PHP_BINARY . ' (' . PHP_VERSION . ')');
-        $this->line($output, 'PASS', 'Host platform', $host->name);
+        $this->line($output, 'PASS', 'Host platform', $host->system->value);
         $this->line($output, 'PASS', 'Host architecture', $host->architecture);
 
         try {
@@ -131,6 +132,16 @@ final class DoctorCommand extends BatonCommand
         $gitPath = $git->executable();
         $this->line($output, $gitPath === null ? 'WARNING' : 'PASS', 'Git executable', $gitPath ?? 'not found (path-only projects remain usable)');
         $this->line($output, $gitPath === null ? 'WARNING' : 'PASS', 'Git version', $git->version() ?? 'not available');
+        $pkgConfig = new PkgConfig();
+        $pkgConfigPath = $pkgConfig->executable();
+        $this->line(
+            $output,
+            $pkgConfigPath === null ? 'WARNING' : 'PASS',
+            'pkg-config',
+            $pkgConfigPath === null
+                ? 'not found (needed only for native libraries declared with `pkg-config`)'
+                : $pkgConfigPath . ' (' . ($pkgConfig->version() ?? 'version not available') . ')',
+        );
         $this->line($output, 'PASS', 'offline policy', 'selected per invocation');
 
         try {

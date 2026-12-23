@@ -141,7 +141,9 @@ are reported as warnings.
 `doctor` also reports the Git executable and version when available, the global
 Baton dependency-cache location and writability, invocation-scoped offline
 policy, and current-project lockfile presence. Missing Git is a warning because
-dependency-free and path-only projects remain fully usable.
+dependency-free and path-only projects remain fully usable. A missing
+`pkg-config` is a warning for the same reason: only native libraries declared
+with `pkg-config` need it.
 
 The cache check follows the host convention:
 
@@ -160,12 +162,58 @@ Typical failures use Baton diagnostics:
 
 The correction is to install a matching Doria toolchain or provide an exact compatible compiler artifact during development—not to rename an unrelated executable.
 
+## Native libraries
+
+Doria links programs with the C toolchain of the system, and a program that
+calls a C library links with it the same way. Installing the C toolchain that
+`baton doctor` checks is enough for libraries declared with `system`, `library`,
+or `framework` in [`[native-libraries]`](project-manifest.md#native-libraries).
+
+### pkg-config
+
+A library declared with `pkg-config = "zlib"` needs two things on the machine
+that builds the program:
+
+- the `pkg-config` command on `PATH`;
+- the development package of the library, which installs a `zlib.pc` file.
+
+On Debian and Ubuntu:
+
+```bash
+sudo apt-get install pkg-config zlib1g-dev
+```
+
+When a library is installed in a folder of its own, add the folder that holds
+its `.pc` file to `PKG_CONFIG_PATH`. `pkg-config --modversion zlib` prints a
+version once the library is found.
+
+Baton runs `pkg-config --modversion <name>` and `pkg-config --libs <name>` and
+accepts these answers:
+
+| Answer | Meaning |
+| --- | --- |
+| `-l<name>` | A library to link |
+| `-L<folder>` | An absolute folder to search |
+| `-framework <name>` | A framework, on macOS |
+| An absolute path to a `.a`, `.so`, `.dylib`, `.tbd`, or `.lib` file | A library file to link |
+
+Baton stops at any other answer, such as `-pthread`, and names the option and
+the library. Name the library itself with `system` or `library` in that case.
+
+| Code | Meaning |
+| --- | --- |
+| `B0323` | `pkg-config` is not installed |
+| `B0324` | `pkg-config` does not know the library, or did not answer |
+| `B0325` | `pkg-config` asked for an option Baton does not accept |
+| `B0326` | `pkg-config` named no library to link |
+
 ## Project build-plan boundary
 
 For manifest schema 2, Baton invokes the selected compiler with a deterministic
-compiler build-plan schema 1. The plan contains the selected package target,
+compiler build-plan schema 2. The plan contains the selected package target,
 namespace mappings, source scopes, source identities, package roots, and exact
-normal dependency edges for the complete locked graph; `doriac` still owns
+normal dependency edges for the complete locked graph, with the unsafe policy and
+native libraries of each package; `doriac` still owns
 Doria parsing and semantics. Schema-1 projects keep their historical direct
 `doriac check <entry>` and `doriac compile <entry>` invocation.
 

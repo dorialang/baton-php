@@ -18,6 +18,7 @@ use Doria\Baton\Manifest\ProcessorDeclaration;
 use Doria\Baton\Manifest\Schema2Manifest;
 use Doria\Baton\Manifest\SelectedPackageTarget;
 use Doria\Baton\Inventory\ManagedInventoryStore;
+use Doria\Baton\Native\NativeLibraryResolver;
 use Doria\Baton\Process\BoundedProcessRunner;
 use Doria\Baton\Source\GeneratedSourceInput;
 use Doria\Baton\Source\SourceInventory;
@@ -338,6 +339,11 @@ final class ProcessorPipeline
             'fast',
             $processorGraph,
             false,
+            nativeLibraries: (new NativeLibraryResolver())->resolveGraph(
+                $processor->source->root,
+                $processor->manifest,
+                $processorGraph,
+            ),
         );
         $written = (new BuildPlanWriter())->write($plan, $directory . DIRECTORY_SEPARATOR . 'build-plan.json');
         $result = (new CompilerAdapter($toolchain->compilerPath))->capture(

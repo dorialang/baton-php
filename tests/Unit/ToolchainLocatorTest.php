@@ -9,6 +9,7 @@ use Doria\Baton\Application;
 use Doria\Baton\Diagnostics\BatonError;
 use Doria\Baton\Tests\TestCase;
 use Doria\Baton\Toolchain\CompilerIdentity;
+use Doria\Baton\Toolchain\OperatingSystem;
 use Doria\Baton\Toolchain\Platform;
 use Doria\Baton\Toolchain\ToolchainLocator;
 
@@ -19,7 +20,7 @@ final class ToolchainLocatorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->host = new Platform('linux', 'x86_64');
+        $this->host = new Platform(OperatingSystem::Linux, 'x86_64');
     }
 
     public function testExplicitOverrideWinsBeforeEveryInstalledAndDevelopmentSource(): void
@@ -365,7 +366,7 @@ final class ToolchainLocatorTest extends TestCase
             'schema' => 1,
             'toolchainVersion' => Application::VERSION,
             'channel' => 'canary',
-            'platform' => $this->host->name,
+            'platform' => $this->host->system->value,
             'architecture' => $this->host->architecture,
             'components' => [
                 'doriac' => [

@@ -81,7 +81,7 @@ final class TestCommand extends BatonCommand
                 $abnormalProcessFailure += $result['abnormalProcessFailure'];
             } catch (BatonError $error) {
                 ++$packageFailures;
-                $this->errorOutput($output)->writeln($error->render());
+                $this->errorOutput($output)->writeln($error->render(), OutputInterface::OUTPUT_RAW);
             }
         }
         if ($filter !== null && $selected === 0 && $packageFailures === 0) {

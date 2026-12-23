@@ -132,7 +132,7 @@ final readonly class ToolchainManifest
                     . "belongs to the {$expectedChannel} channel."
             );
         }
-        if ($this->platform !== $host->name || $this->architecture !== $host->architecture) {
+        if ($this->platform !== $host->system->value || $this->architecture !== $host->architecture) {
             throw self::invalid(
                 "The manifest targets {$this->platform}-{$this->architecture}, "
                     . "but the host is {$host->target()}."

@@ -12,6 +12,7 @@ final readonly class Schema2Manifest
      * @param array<string, DependencyDeclaration> $dependencies
      * @param array<string, DependencyDeclaration> $developmentDependencies
      * @param array<string, ProcessorDeclaration>  $processors
+     * @param array<string, NativeLibrary>         $nativeLibraries
      */
     public function __construct(
         public PackageDefinition $package,
@@ -21,6 +22,7 @@ final readonly class Schema2Manifest
         public array $developmentDependencies = [],
         public array $processors = [],
         public ?WorkspaceDefinition $workspace = null,
+        public array $nativeLibraries = [],
     ) {
         $this->manifestVersion = 2;
     }

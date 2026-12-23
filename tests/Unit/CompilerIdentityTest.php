@@ -8,6 +8,7 @@ use Doria\Baton\Application;
 use Doria\Baton\Diagnostics\BatonError;
 use Doria\Baton\Tests\TestCase;
 use Doria\Baton\Toolchain\CompilerIdentity;
+use Doria\Baton\Toolchain\OperatingSystem;
 use Doria\Baton\Toolchain\Platform;
 
 final class CompilerIdentityTest extends TestCase
@@ -52,7 +53,7 @@ final class CompilerIdentityTest extends TestCase
 
         $identity->assertCompatible(
             Application::VERSION,
-            new Platform('linux', 'x86_64'),
+            new Platform(OperatingSystem::Linux, 'x86_64'),
             '/toolchain/bin/doriac',
         );
     }
@@ -72,7 +73,7 @@ final class CompilerIdentityTest extends TestCase
 
         $identity->assertCompatible(
             Application::VERSION,
-            new Platform('linux', 'x86_64'),
+            new Platform(OperatingSystem::Linux, 'x86_64'),
             '/toolchain/bin/doriac',
         );
     }
