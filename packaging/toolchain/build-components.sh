@@ -56,10 +56,12 @@ target=$(cd "$work/doria" && rustc -vV | sed -n 's/^host: //p')
 
 (
     cd "$work/doria"
+    # build-llvm.sh leaves libffi out, so inkwell must not ask for it.
     LLVM_SYS_181_PREFIX=$prefix \
         DORIA_BUILD_COMMIT=$(pin components doriac commit) \
         cargo build --release --locked --target "$target" \
-        --package doriac --bin doriac --features llvm-backend
+        --package doriac --bin doriac \
+        --features llvm-backend,inkwell/no-libffi-linking
 )
 (
     cd "$work/doria-language-server"
