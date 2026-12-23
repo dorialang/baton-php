@@ -53,6 +53,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dor
   source-order filtering, and structured collection/Error assertion details.
 - `baton tree`, `baton why`, and deterministic `baton project --json` tooling inventory.
 - Private content-hashed project, processor, generated-source, and test inventory.
+- Installers for macOS, Linux, and Windows that verify the toolchain archive,
+  install it for the current user, and add it to `PATH`.
+- A Toolchain workflow that builds every supported target, installs each archive
+  on a clean machine, and publishes the result as the `canary` prerelease.
 
 ### Fixed
 

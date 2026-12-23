@@ -111,6 +111,12 @@ Component paths must be relative and remain inside the toolchain root. Baton val
 The language-server component must carry the same toolchain version, remain
 inside the toolchain root, and match its recorded digest.
 
+Each component also records the source `commit` it was built from, and
+`batonCommit` records Baton's own.
+
+An installed Baton runs from `libexec/doria/baton.phar` and finds
+`toolchain.json` at the root of the toolchain that contains it.
+
 `toolchain.json` is internal distribution metadata. It is not a Doria project manifest, package lockfile, or dependency resolver input.
 
 ## Diagnostics

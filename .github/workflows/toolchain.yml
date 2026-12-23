@@ -1,0 +1,297 @@
+name: Toolchain
+
+# Builds the complete Doria toolchain for every supported target, installs each
+# archive on a clean machine, and publishes the set that passed as the rolling
+# `canary` prerelease.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop
+    paths:
+      - '.github/workflows/toolchain.yml'
+      - '.github/workflows/private-runtime.yml'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'packaging/**'
+      - 'src/**'
+      - 'scripts/smoke_*_phar.php'
+      - 'templates/**'
+      - 'tests/Distribution/**'
+
+concurrency:
+  group: toolchain-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    name: Baton
+    uses: ./.github/workflows/private-runtime.yml
+
+  components:
+    name: Components / ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Building on GNU C library 2.28 lets the compiler run on every
+          # distribution released since.
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+          - target: macos-x86_64
+            runner: macos-15-intel
+          - target: macos-aarch64
+            runner: macos-15
+          - target: windows-x86_64
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    # LLVM is compiled only when its cache is missing.
+    timeout-minutes: 330
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+
+    steps:
+      - name: Check out Baton
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          echo "/opt/python/cp312-cp312/bin" >> "$GITHUB_PATH"
+          /opt/python/cp312-cp312/bin/python -m pip install --quiet 'cmake==3.31.*' 'ninja==1.*'
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
+            sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install macOS build tools
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+
+      - name: Configure MSVC developer environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Select the MSVC linker
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $linker = Get-Command link.exe -All | Where-Object { $_.Source -match '\\VC\\Tools\\MSVC\\' } | Select-Object -First 1
+          if (-not $linker) { throw 'the MSVC linker is not available' }
+          "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$($linker.Source)" >> $env:GITHUB_ENV
+          "RUSTFLAGS=-l bcrypt" >> $env:GITHUB_ENV
+
+      - name: Restore LLVM
+        id: llvm
+        uses: actions/cache/restore@v6
+        with:
+          path: build/llvm
+          key: llvm-${{ matrix.target }}-${{ hashFiles('packaging/toolchain/llvm.json', 'packaging/toolchain/build-llvm.sh') }}
+
+      - name: Build LLVM
+        if: steps.llvm.outputs.cache-hit != 'true'
+        run: packaging/toolchain/build-llvm.sh build/llvm
+
+      - name: Save LLVM
+        if: steps.llvm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/llvm
+          key: ${{ steps.llvm.outputs.cache-primary-key }}
+
+      - name: Build doriac and doria-lsp
+        run: packaging/toolchain/build-components.sh build/llvm build/components
+
+      - name: Check that the compiler needs only system libraries
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            otool -L build/components/doriac build/components/doria-lsp | tee build/libraries.txt
+            ! grep -E '^\s' build/libraries.txt | grep -vE '^\s+(/usr/lib/|/System/)'
+          else
+            ldd build/components/doriac build/components/doria-lsp | tee build/libraries.txt
+            ! grep -E 'libLLVM|libstdc\+\+|libtinfo|libzstd|libxml2|not found' build/libraries.txt
+          fi
+
+      - name: Upload components
+        uses: actions/upload-artifact@v7
+        with:
+          name: components-${{ matrix.target }}
+          path: build/components/
+          if-no-files-found: error
+          retention-days: 3
+
+  assemble:
+    name: Assemble
+    needs: [runtime, components]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out Baton
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress
+
+      - name: Download components
+        uses: actions/download-artifact@v8
+        with:
+          pattern: components-*
+          path: artifacts
+
+      - name: Download Baton and its private runtime
+        uses: actions/download-artifact@v8
+        with:
+          pattern: baton-private-runtime-*
+          path: artifacts
+
+      - name: Assemble archives
+        run: |
+          set -euo pipefail
+          version=$(php -r 'require "vendor/autoload.php"; echo Doria\Baton\Application::VERSION;')
+          epoch=$(git log -1 --format=%ct)
+          mkdir -p staged packages
+          for target in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_64; do
+            name=doria-toolchain-$version-$target
+            php packaging/toolchain/assemble.php \
+              --target="$target" \
+              --components="artifacts/components-$target" \
+              --runtime="artifacts/baton-private-runtime-$target" \
+              --output="staged/$name" \
+              --baton-commit="$GITHUB_SHA"
+            find "staged/$name" -exec touch --no-dereference --date="@$epoch" {} +
+            if [ "$target" = windows-x86_64 ]; then
+              (cd staged && find "$name" | LC_ALL=C sort | TZ=UTC zip -X -q "../packages/$name.zip" -@)
+            else
+              tar --create --sort=name --owner=0 --group=0 --numeric-owner \
+                --directory=staged "$name" | gzip --no-name --best > "packages/$name.tar.gz"
+            fi
+          done
+          cp packaging/install/install.sh packaging/install/install.ps1 packages/
+          cd packages
+          sha256sum doria-toolchain-* > SHA256SUMS
+          ls -l
+          cat SHA256SUMS
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  install:
+    name: Install / ${{ matrix.name }}
+    needs: assemble
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Debian 12 x86_64, runner: ubuntu-24.04, container: 'debian:12-slim' }
+          - { name: Ubuntu 20.04 x86_64, runner: ubuntu-24.04, container: 'ubuntu:20.04' }
+          - { name: Fedora x86_64, runner: ubuntu-24.04, container: 'fedora:latest' }
+          - { name: Ubuntu 24.04 arm64, runner: ubuntu-24.04-arm, container: 'ubuntu:24.04' }
+          - { name: macOS Intel, runner: macos-15-intel }
+          - { name: macOS Apple silicon, runner: macos-15 }
+          - { name: Windows Server 2022, runner: windows-2022 }
+          - { name: Windows Server 2025, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out Baton
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - name: Install and use the toolchain in a clean container
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm --volume "$PWD:/baton:ro" '${{ matrix.container }}' sh -euc '
+            if command -v apt-get >/dev/null; then
+              apt-get update >/dev/null
+              apt-get install --yes --no-install-recommends ca-certificates curl >/dev/null
+            fi
+            sh /baton/packaging/toolchain/smoke.sh /baton/packages
+          '
+
+      - name: Install and use the toolchain on macOS
+        if: runner.os == 'macOS'
+        run: sh packaging/toolchain/smoke.sh packages
+
+      - name: Install and use the toolchain in Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $python = (Get-Command python).Source
+          & packaging\toolchain\smoke.ps1 -Packages "$PWD\packages" -Python $python
+
+      - name: Install and use the toolchain in PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $python = (Get-Command python).Source
+          & packaging\toolchain\smoke.ps1 -Packages "$PWD\packages" -Python $python
+
+  publish:
+    name: Publish canary
+    needs: install
+    if: github.repository == 'dorialang/baton-php' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Check out Baton
+        uses: actions/checkout@v7
+
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - name: Record build provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: packages/*
+
+      - name: Update the canary prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/toolchain/publish-canary.sh packages

@@ -14,12 +14,12 @@ toolchain.
 Public toolchains use zero-padded CalVer:
 
 ```text
-yyyy.mm.n-canary
-yyyy.mm.n-rc
-yyyy.mm.n
+yyyy.qq.n-canary
+yyyy.qq.n-rc
+yyyy.qq.n
 ```
 
-The year and month match the release date, and `n` is the sequence within that month. Project versions in `Baton.toml` remain SemVer.
+The year and quarter (`01` to `04`) match the release date, and `n` is the sequence within that quarter. A canary carries the version of the release it leads up to, and its build date and component commits tell one canary from another. Project versions in `Baton.toml` remain SemVer.
 
 Every public component reports the same toolchain CalVer. Repository commit histories and internal package versions remain independent.
 
@@ -37,6 +37,36 @@ A release assembly identifies:
 - pinned Composer dependencies.
 
 Release automation must never consume an unpinned `latest` artifact or a repository branch head.
+
+## Canary prerelease
+
+The [Toolchain workflow](../.github/workflows/toolchain.yml) runs for every push
+to `develop` that changes Baton or its packaging. It:
+
+1. builds the Baton PHAR and private runtime for every target;
+2. builds `doriac` and `doria-lsp` from the commits in
+   `packaging/toolchain/components.json`;
+3. assembles the archives and `SHA256SUMS`;
+4. installs every archive on a clean machine with the public installer, then
+   creates, checks, runs, and release-builds a project;
+5. updates the `canary` tag and prerelease with the archives that passed.
+
+A failure at any step leaves the published canary unchanged.
+
+To ship a newer compiler or language server, change its commit in
+`components.json`. Choose commits whose own CI passed on every platform.
+
+`doriac` links the LLVM pinned in `packaging/toolchain/llvm.json` statically, so
+an installed compiler needs no LLVM. The Linux components are built against GNU
+C library 2.28.
+
+| Script | Purpose |
+| --- | --- |
+| `packaging/toolchain/build-llvm.sh` | Build the pinned LLVM |
+| `packaging/toolchain/build-components.sh` | Build `doriac` and `doria-lsp` |
+| `packaging/toolchain/assemble.php` | Combine components into a toolchain directory |
+| `packaging/toolchain/smoke.sh`, `smoke.ps1` | Install and exercise packaged archives |
+| `packaging/toolchain/publish-canary.sh` | Update the prerelease |
 
 ## Staged component protocol
 

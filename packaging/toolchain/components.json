@@ -1,0 +1,13 @@
+{
+    "schema": 1,
+    "components": {
+        "doriac": {
+            "repository": "https://github.com/dorialang/doria",
+            "commit": "cba6c9d115efb25a96240e8c42bbf5946a1544f9"
+        },
+        "doria-lsp": {
+            "repository": "https://github.com/dorialang/doria-language-server",
+            "commit": "f3ee51f7b26fb5aa1b1417d4a6d777da593399b1"
+        }
+    }
+}

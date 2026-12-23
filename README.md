@@ -13,7 +13,29 @@ Baton gives Doria projects one consistent command-line workflow. It creates proj
 
 ## Quick start
 
-Install the [Doria toolchain for your platform](https://github.com/dorialang/baton-php/releases), then create and run a project:
+Install the newest development build of the Doria toolchain for your user account.
+
+On macOS or Linux:
+
+```bash
+curl -fsSL https://github.com/dorialang/baton-php/releases/download/canary/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/dorialang/baton-php/releases/download/canary/install.ps1 | iex
+```
+
+The installer puts `baton`, `doriac`, and `doria-lsp` in `~/.doria` and adds them
+to your `PATH`. Doria links programs with your system's C toolchain; if it is
+missing, the installer prints the command that installs it. Run the same command
+again to update.
+
+To remove Doria, delete `~/.doria` and the line that loads it from your shell's
+startup file, or its `Path` entry on Windows.
+
+Open a new terminal, then create and run a project:
 
 ```bash
 baton new hello-doria

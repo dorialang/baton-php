@@ -2,6 +2,7 @@ name: Private PHP runtime
 
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     branches:
       - main
@@ -15,10 +16,10 @@ on:
       - 'scripts/smoke_*_phar.php'
       - 'templates/**'
       - 'tests/Distribution/**'
+  # The Toolchain workflow calls this one for every push to develop.
   push:
     branches:
       - main
-      - develop
     paths:
       - '.github/workflows/private-runtime.yml'
       - 'composer.json'
