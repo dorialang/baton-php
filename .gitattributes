@@ -1,0 +1,3 @@
+# Sources have the same bytes on every system, so a package or a test built
+# on Windows holds the same text as one built elsewhere.
+* text=auto eol=lf

@@ -111,7 +111,7 @@ Not checked, because no audited target compiles these sources:
   acme/app  1 binary entry
   acme/lib  2 binary entries, 3 development sources
 
-TEXT, str_replace(PHP_EOL, "\n", $output->fetch()));
+TEXT, $this->lines($output->fetch()));
     }
 
     public function testAWrittenBuildPlanNamesTheFileOfEachSource(): void

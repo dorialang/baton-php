@@ -108,9 +108,15 @@ abstract class TestCase extends PHPUnitTestCase
 
         return [
             'exitCode' => proc_close($process),
-            'stdout' => $stdout === false ? '' : $stdout,
-            'stderr' => $stderr === false ? '' : $stderr,
+            'stdout' => $this->lines($stdout === false ? '' : $stdout),
+            'stderr' => $this->lines($stderr === false ? '' : $stderr),
         ];
+    }
+
+    /** Text with `\n` line ends, whichever ones the system prints. */
+    protected function lines(string $text): string
+    {
+        return str_replace(PHP_EOL, "\n", $text);
     }
 
     protected function tearDown(): void
