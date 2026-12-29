@@ -3,7 +3,7 @@
     "components": {
         "doriac": {
             "repository": "https://github.com/dorialang/doria",
-            "commit": "ee778359c1f9ca8cf4d1371ce389e45a8c4bbcff"
+            "commit": "e68e27042e5756eee4f9bbb58bbe4ba582e5ec0a"
         },
         "doria-lsp": {
             "repository": "https://github.com/dorialang/doria-language-server",

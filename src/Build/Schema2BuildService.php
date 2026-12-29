@@ -53,7 +53,15 @@ final class Schema2BuildService
 
         $exitCode = $this->compiler(
             $context,
-            ['compile', '--build-plan', $context->buildPlan->path, '--out', $artifact],
+            [
+                'compile',
+                '--build-plan',
+                $context->buildPlan->path,
+                '--out',
+                $artifact,
+                '--saved-results',
+                $context->layout->savedResults,
+            ],
             $output,
         );
         if ($exitCode !== 0) {

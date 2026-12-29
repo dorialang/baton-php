@@ -17,6 +17,9 @@ final readonly class BuildLayout
 
     public string $artifact;
 
+    /** Machine code the compiler keeps for the next build of this target. */
+    public string $savedResults;
+
     public function __construct(
         string $projectRoot,
         string $hostTarget,
@@ -44,6 +47,12 @@ final readonly class BuildLayout
         $this->artifact = $this->directory
             . DIRECTORY_SEPARATOR . $targetName
             . (PHP_OS_FAMILY === 'Windows' ? '.exe' : '');
+        $this->savedResults = self::savedResults($this->directory);
+    }
+
+    public static function savedResults(string $directory): string
+    {
+        return $directory . DIRECTORY_SEPARATOR . 'saved';
     }
 
     private function createContainedDirectory(string $projectRoot): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Doria\Baton\Testing;
 
 use Doria\Baton\Build\AtomicFileWriter;
+use Doria\Baton\Build\BuildLayout;
 use Doria\Baton\Build\BuildPlan;
 use Doria\Baton\Build\BuildPlanWriter;
 use Doria\Baton\Build\Schema2ProjectContextFactory;
@@ -131,7 +132,15 @@ final class TestPackageRunner
             'Test Inventory Could Not Be Written',
         );
         $compile = $compiler->capture(
-            ['compile', '--build-plan', $written->path, '--out', $artifact],
+            [
+                'compile',
+                '--build-plan',
+                $written->path,
+                '--out',
+                $artifact,
+                '--saved-results',
+                BuildLayout::savedResults($directory),
+            ],
             $projectRoot,
         );
         if (!$compile->succeeded() || !is_file($artifact)) {

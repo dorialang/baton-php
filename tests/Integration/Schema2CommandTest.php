@@ -42,6 +42,18 @@ final class Schema2CommandTest extends TestCase
         self::assertFileExists($artifact);
         self::assertFileExists($directory . '/build-plan.json');
         self::assertFileExists($directory . '/build.json');
+        self::assertSame(
+            [
+                'compile',
+                '--build-plan',
+                $this->nativePath($directory . '/build-plan.json'),
+                '--out',
+                $this->nativePath($artifact),
+                '--saved-results',
+                $this->nativePath($directory . '/saved'),
+            ],
+            $this->compilerArguments($root),
+        );
         $receipt = json_decode((string) file_get_contents($directory . '/build.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($receipt);
         self::assertIsArray($receipt['target']);
