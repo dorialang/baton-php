@@ -95,8 +95,9 @@ A normal run displays only the program's output. Use `-v`, `-vv`, or `-vvv` to i
 ```text
 hello-doria/
 ├── Baton.toml
-└── src/
-    └── main.doria
+├── src/
+│   └── main.doria
+└── tests/
 ```
 
 The project manifest is deliberately small:
@@ -114,7 +115,12 @@ entry = "src/main.doria"
 
 [autoload.namespaces]
 "" = "src/"
+
+[autoload-dev.namespaces]
+"Tests\\" = "tests/"
 ```
+
+`baton test` finds the tests in `tests/`. Normal builds leave that directory out.
 
 Package versions use SemVer. Doria toolchain releases use CalVer, such as `2026.03.1` or `2026.03.1-canary`; the two version domains are independent.
 

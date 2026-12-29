@@ -252,6 +252,9 @@ TOML));
         self::assertStringContainsString('edition = "2026"', $manifest);
         self::assertStringContainsString('publishable = false', $manifest);
         self::assertStringContainsString('"" = "src/"', $manifest);
+        self::assertStringContainsString("[autoload-dev.namespaces]\n\"Tests\\\\\" = \"tests/\"", $manifest);
+        // Git keeps no empty directory, so the placeholder keeps a fresh clone buildable.
+        self::assertFileExists($root . '/hello/tests/.gitkeep');
         self::assertFileDoesNotExist($root . '/hello/Baton.lock');
 
         $install = $this->runBaton(['install'], $root . '/hello');

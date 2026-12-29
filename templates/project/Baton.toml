@@ -10,3 +10,6 @@ entry = "src/main.doria"
 
 [autoload.namespaces]
 "" = "src/"
+
+[autoload-dev.namespaces]
+"Tests\\" = "tests/"

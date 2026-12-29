@@ -29,6 +29,26 @@ final class RealCompilerSchema2Test extends TestCase
         self::assertSame(0, $run['exitCode'], $run['stderr']);
         self::assertSame("Hello, Doria!\n", $run['stdout']);
 
+        $empty = $this->runBaton(['test', '--compiler', $compiler], $project);
+        self::assertSame(0, $empty['exitCode'], $empty['stderr']);
+        self::assertStringContainsString('0 tests', $empty['stdout']);
+
+        $this->write($project, 'tests/GreetingTest.doria', <<<'DORIA'
+        namespace Tests;
+
+        use Doria\Std\Test\{
+            expect,
+            it,
+        };
+
+        it("adds two numbers", function (): void {
+            expect(1 + 1)->toEqual(2);
+        });
+        DORIA);
+        $test = $this->runBaton(['test', '--compiler', $compiler], $project);
+        self::assertSame(0, $test['exitCode'], $test['stderr']);
+        self::assertStringContainsString('PASS adds two numbers', $test['stdout']);
+
         $plans = glob($project . '/build/*/development/hello/build-plan.json') ?: [];
         self::assertCount(1, $plans);
         $plan = (string) file_get_contents($plans[0]);
