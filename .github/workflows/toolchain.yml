@@ -199,6 +199,14 @@ jobs:
           ls -l
           cat SHA256SUMS
 
+      - name: Run the Linux toolchains on the oldest supported processors
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends qemu-user
+          for directory in staged/*-linux-*; do
+            packaging/toolchain/check-processors.sh "$directory"
+          done
+
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:

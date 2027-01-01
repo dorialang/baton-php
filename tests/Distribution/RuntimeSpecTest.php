@@ -53,8 +53,9 @@ final class RuntimeSpecTest extends TestCase
         }
         self::assertSame(
             [
-                'native-native-musl',
-                'native-native-musl',
+                // `native` would compile for the processor of the build machine.
+                'x86_64-linux-musl',
+                'aarch64-linux-musl',
                 'native-macos',
                 'native-macos',
                 'native-windows',
