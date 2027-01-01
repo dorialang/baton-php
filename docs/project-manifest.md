@@ -263,9 +263,11 @@ build/<host-target>/<profile>/<target-name>/
 └── build.json           # successful baton build only
 ```
 
-`saved` holds machine code from the last development build. The next build uses
-it for every function that did not change, so rebuilds finish sooner. It is safe
-to delete at any time.
+`saved` holds machine code of your project from earlier builds. The next build
+uses it for every function that did not change, so rebuilds finish sooner.
+Machine code of Git packages is in the
+[dependency cache](dependency-cache.md#compiled-packages), where all your
+projects use it. Both are safe to delete at any time.
 
 A library build performs compiler checking and records `"artifact": null`; it
 does not invent an archive. Schema 1 retains

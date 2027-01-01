@@ -59,8 +59,7 @@ final class Schema2BuildService
                 $context->buildPlan->path,
                 '--out',
                 $artifact,
-                '--saved-results',
-                $context->layout->savedResults,
+                ...(new SavedResults())->options($context->layout->savedResults, $context->graph),
             ],
             $output,
         );

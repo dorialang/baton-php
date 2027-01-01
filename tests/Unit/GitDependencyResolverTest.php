@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Doria\Baton\Tests\Unit;
 
+use Doria\Baton\Build\SavedResults;
+use Doria\Baton\Dependency\CacheRootLocator;
 use Doria\Baton\Dependency\DependencyCache;
 use Doria\Baton\Dependency\DependencyResolver;
 use Doria\Baton\Dependency\GitTransport;
@@ -94,6 +96,30 @@ final class GitDependencyResolverTest extends TestCase
             self::assertSame('Dependency Update Requires A Broader Update', $error->heading);
             self::assertStringContainsString('acme/b', $error->body);
         }
+    }
+
+    public function testOnlyGitPackagesShareTheirMachineCode(): void
+    {
+        $workspace = $this->temporaryDirectory('shared machine code');
+        $library = $this->package($workspace, 'library', 'acme/library', '1.0.0');
+        $this->package($workspace, 'local', 'acme/local', '1.0.0');
+        $path = '{ source = "path", path = "../local" }';
+        $root = $this->root($workspace, ['acme/library' => $this->git('library'), 'acme/local' => $path]);
+        $transport = new FakeGitTransport();
+        $transport->publish($this->url('library'), 'branch:main', $this->commit('1'), $library);
+        $saved = new SavedResults(new CacheRootLocator(['XDG_CACHE_HOME' => '/cache'], 'Linux'));
+        $options = fn (string $root): array => $saved->options('/project/saved', $this->resolver($workspace, $transport)
+            ->resolveFresh($root, $this->manifest($root), NetworkPolicy::Online));
+
+        self::assertSame(
+            [
+                '--saved-results', '/project/saved',
+                '--saved-package-results', '/cache/doria/baton' . DIRECTORY_SEPARATOR . 'compiled',
+                '--downloaded-package', 'acme/library',
+            ],
+            $options($root),
+        );
+        self::assertSame(['--saved-results', '/project/saved'], $options($workspace . '/local'));
     }
 
     private function resolver(string $workspace, GitTransport $transport): DependencyResolver

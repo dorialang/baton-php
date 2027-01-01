@@ -8,6 +8,7 @@ use Doria\Baton\Build\AtomicFileWriter;
 use Doria\Baton\Build\BuildLayout;
 use Doria\Baton\Build\BuildPlan;
 use Doria\Baton\Build\BuildPlanWriter;
+use Doria\Baton\Build\SavedResults;
 use Doria\Baton\Build\Schema2ProjectContextFactory;
 use Doria\Baton\Compiler\CompilerAdapter;
 use Doria\Baton\Compiler\MetadataReader;
@@ -138,8 +139,7 @@ final class TestPackageRunner
                 $written->path,
                 '--out',
                 $artifact,
-                '--saved-results',
-                BuildLayout::savedResults($directory),
+                ...(new SavedResults())->options(BuildLayout::savedResults($directory), $context->graph),
             ],
             $projectRoot,
         );
