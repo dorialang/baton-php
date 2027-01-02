@@ -7,7 +7,7 @@
         },
         "doria-lsp": {
             "repository": "https://github.com/dorialang/doria-language-server",
-            "commit": "5a722cf2a42a0ac3667d42598d1081576a64957b"
+            "commit": "9f7f3b9acff0d76cd7145a9e8abe298b01aef1c3"
         }
     }
 }
